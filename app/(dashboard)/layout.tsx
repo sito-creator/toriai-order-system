@@ -52,6 +52,7 @@ const allSidebarSections: SidebarSection[] = [
         label: '業務管理',
         items: [
             { name: 'POSレジ', path: '/pos', icon: <ShoppingCart size={20} /> },
+            { name: 'POS売上分析', path: '/pos/analytics', icon: <ShoppingCart size={20} /> },
             { name: '受注管理', path: '/orders', icon: <ShoppingBag size={20} /> },
             { name: '見積書管理', path: '/quotes', icon: <Clipboard size={20} /> },
             { name: '請求書管理', path: '/invoices', icon: <FileText size={20} /> },
@@ -182,7 +183,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 </p>
                                 <div className="space-y-0.5">
                                     {section.items.map((item) => {
-                                        const isActive = pathname === item.path || pathname.startsWith(item.path + '/');
+                                        const isActive = pathname === item.path || (item.path !== '/pos' && pathname.startsWith(item.path + '/'));
                                         return (
                                             <Link
                                                 key={item.path}

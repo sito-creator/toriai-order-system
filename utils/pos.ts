@@ -1,4 +1,4 @@
-export type PosLine = { product_id: string; name: string; price: number; quantity: number; tax_rate: number };
+export type PosLine = { product_id: string; name: string; price: number; quantity: number; tax_rate: number; product_code?: string | null; category_name?: string | null; category_id?: string | null };
 
 export function posPaymentState(session: { metadata?: { pos_sale_id?: string }; amount_total?: number; currency?: string; payment_status?: string; status?: string }, sale: {id:string;total:number}): 'paid' | 'voided' | null {
     if (session.metadata?.pos_sale_id !== sale.id || session.amount_total !== sale.total || session.currency !== 'jpy') throw new Error('決済内容が会計と一致しません。');

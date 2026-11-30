@@ -33,7 +33,8 @@ export async function POST(request: NextRequest) {
     const event = JSON.parse(payload) as {
         account?: string;
         type?: string;
-        data?: { object?: { id?: string; metadata?: { invoice_id?: string; pos_sale_id?: string } } };
+        created?: number;
+        data?: { object?: { id?: string; payment_status?: string; metadata?: { invoice_id?: string; pos_sale_id?: string } } };
     };
     if (!['checkout.session.completed','checkout.session.expired'].includes(event.type || '')) return NextResponse.json({ received: true });
 
@@ -42,8 +43,20 @@ export async function POST(request: NextRequest) {
         const {data:sale,error} = await createAdminClient().from('pos_sales').select('id,company_id').eq('id',session.metadata.pos_sale_id).eq('stripe_session_id',session.id).eq('stripe_account_id',event.account || '').maybeSingle();
         if (error) return NextResponse.json({error:'会計の照合に失敗しました。'},{status:500});
         if (!sale) return NextResponse.json({error:'会計への関連付けを待機中です。'},{status:503});
-        try { await syncPosPayment(sale.id,sale.company_id); }
-        catch { return NextResponse.json({error:'決済状態の反映を再試行してください。'},{status:500}); }
+        try {
+            const current = await syncPosPayment(sale.id, sale.company_id);
+            if (event.type === 'checkout.session.completed' && current.status === 'paid'
+                && session.payment_status === 'paid' && typeof event.created === 'number'
+                && Number.isSafeInteger(event.created) && event.created > 0) {
+                const { error: timestampError } = await createAdminClient().from('pos_sales')
+                    .update({ stripe_completed_at: new Date(event.created * 1000).toISOString() })
+                    .eq('id', sale.id).eq('company_id', sale.company_id).eq('stripe_session_id', session.id)
+                    .eq('status', 'paid').is('stripe_completed_at', null);
+                if (timestampError) throw timestampError;
+            }
+        } catch {
+            return NextResponse.json({ error: '決済状態の反映を再試行してください。' }, { status: 500 });
+        }
         return NextResponse.json({received:true});
     }
     if (event.type !== 'checkout.session.completed') return NextResponse.json({received:true});
