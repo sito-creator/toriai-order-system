@@ -12,6 +12,8 @@ export async function ensurePosCheckout(id: string, companyId: string) {
     const { data: sale, error } = await db.from('pos_sales').select('*').eq('id',id).eq('company_id',companyId).single();
     if (error || !sale || sale.payment_method !== 'card') throw new Error('カード会計がありません。');
     if (sale.status !== 'pending' || sale.stripe_session_id) return sale;
+    const { data: access, error: accessError } = await db.rpc('tenant_access_for', { p_company: companyId });
+    if (accessError || (access && access !== 'active')) throw new Error('契約状態により新規決済を開始できません。');
     const origin = process.env.NEXT_PUBLIC_APP_URL;
     if (!origin) throw new Error('本番URLが未設定です。');
     const session = await createPosCheckout({ id, amount: sale.total, account: sale.stripe_account_id, origin });

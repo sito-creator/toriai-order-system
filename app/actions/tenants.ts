@@ -286,10 +286,20 @@ export async function deleteTenant(tenantId: string) {
     const franchiseId = targetCompany?.franchise_id;
 
     // 1. 紐づくお客様会社を処理
-    const { data: childCompanies } = await adminSupabase
+    const { data: childCompanies, error: childError } = await adminSupabase
         .from('companies')
         .select('id, franchise_id')
         .eq('parent_company_id', tenantId);
+    if (childError) throw new Error('関連会社の確認に失敗しました。');
+
+    // Check retention before any existing profile or membership deletions.
+    const companyIds = [tenantId, ...(childCompanies ?? []).map(company => company.id)];
+    const retained = await Promise.all(['tenant_contracts', 'pos_inventory_movements', 'pos_tax_rules', 'pos_sales']
+        .map(table => adminSupabase.from(table).select('company_id').in('company_id', companyIds).limit(1)));
+    if (retained.some(result => result.error)) throw new Error('保管対象データを確認できませんでした。');
+    if (retained.some(result => result.data?.length)) {
+        throw new Error('契約またはPOSの保管データがあるため削除できません。契約設定から利用を停止してください。');
+    }
 
     if (childCompanies && childCompanies.length > 0) {
         const childIds = childCompanies.map(c => c.id);

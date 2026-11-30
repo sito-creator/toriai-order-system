@@ -52,5 +52,26 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url);
     }
 
+    const protectedApi = pathname.startsWith('/api/') && pathname !== '/api/stripe/webhook'
+        && !pathname.startsWith('/api/invite');
+    if (isAuthenticated && pathname !== '/contract-status' && (!isPublicPath || protectedApi)) {
+        const { data: access, error } = await supabase.rpc('my_tenant_access');
+        const method = request.method;
+        const read = method === 'GET' || method === 'HEAD';
+        const existingPayment = pathname === '/api/pos' && method === 'PUT';
+        if (error) {
+            return NextResponse.json({ error: '契約状態を確認できませんでした。' }, { status: 503 });
+        }
+        if (!existingPayment && (access === 'suspended' || (access === 'readonly' && !read))) {
+            if (protectedApi || !read) {
+                return NextResponse.json({ error: '契約状態により操作できません。' }, { status: 403 });
+            }
+            const target = request.nextUrl.clone();
+            target.pathname = '/contract-status';
+            target.search = '';
+            return NextResponse.redirect(target);
+        }
+    }
+
     return response;
 }

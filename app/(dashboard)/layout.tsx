@@ -34,7 +34,7 @@ const ToriaiLogo = ({ size = 24 }: { size?: number }) => (
   </svg>
 );
 
-type SidebarItem = { name: string; path: string; icon: React.ReactNode; hiddenFromCustomerCompany?: boolean };
+type SidebarItem = { name: string; path: string; icon: React.ReactNode; hiddenFromCustomerCompany?: boolean; systemAdminOnly?: boolean };
 type SidebarSection = {
     label: string;
     items: SidebarItem[];
@@ -53,6 +53,7 @@ const allSidebarSections: SidebarSection[] = [
         items: [
             { name: 'POSレジ', path: '/pos', icon: <ShoppingCart size={20} /> },
             { name: 'POS売上分析', path: '/pos/analytics', icon: <ShoppingCart size={20} /> },
+            { name: '在庫・POS税率', path: '/pos/operations', icon: <ShoppingCart size={20} /> },
             { name: '受注管理', path: '/orders', icon: <ShoppingBag size={20} /> },
             { name: '見積書管理', path: '/quotes', icon: <Clipboard size={20} /> },
             { name: '請求書管理', path: '/invoices', icon: <FileText size={20} /> },
@@ -74,6 +75,7 @@ const allSidebarSections: SidebarSection[] = [
         label: 'システム',
         items: [
             { name: 'テナント管理', path: '/tenants', icon: <Building2 size={20} />, hiddenFromCustomerCompany: true },
+            { name: '契約設定', path: '/tenants/contracts', icon: <Building2 size={20} />, systemAdminOnly: true },
             { name: '設定', path: '/settings', icon: <Settings size={20} /> },
         ],
     },
@@ -83,6 +85,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     // お客様会社かどうかのフラグ（company_type=customerの場合はテナント管理非表示）
     const [isCustomerCompany, setIsCustomerCompany] = useState(false);
+    const [isSystemAdmin, setIsSystemAdmin] = useState(false);
     const [displayName, setDisplayName] = useState<string | null>(null);
     const pathname = usePathname();
     const supabase = createClient();
@@ -97,12 +100,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                 const { data: profile } = await supabase
                     .from('profiles')
-                    .select('role, display_name, company_id')
+                    .select('role, display_name, company_id, is_system_admin')
                     .eq('id', user.id)
                     .single();
 
                 if (profile) {
                     setDisplayName(profile.display_name);
+                    setIsSystemAdmin(Boolean(profile.is_system_admin));
                     // company_typeを取得してお客様会社かどうか判定
                     if (profile.company_id) {
                         const { data: company } = await supabase
@@ -126,7 +130,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         .map(section => ({
             ...section,
             items: section.items.filter(item =>
-                !(isCustomerCompany && item.hiddenFromCustomerCompany)
+                !(isCustomerCompany && item.hiddenFromCustomerCompany) && (!item.systemAdminOnly || isSystemAdmin)
             ),
         }))
         .filter(section => section.items.length > 0);
@@ -183,7 +187,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 </p>
                                 <div className="space-y-0.5">
                                     {section.items.map((item) => {
-                                        const isActive = pathname === item.path || (item.path !== '/pos' && pathname.startsWith(item.path + '/'));
+                                        const isActive = pathname === item.path || (!['/pos', '/tenants'].includes(item.path) && pathname.startsWith(item.path + '/'));
                                         return (
                                             <Link
                                                 key={item.path}

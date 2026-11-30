@@ -1,3 +1,4 @@
+import { effectivePosTaxRate } from '@/utils/pos-tax';
 import { createClient } from '@/utils/supabase/server';
 import { productPrice } from '@/utils/product-price';
 import { catalogPage, defaultPosSettings, imageRoute, type CatalogProduct, type PosCategory, type PosDisplaySettings } from '@/utils/pos-catalog';
@@ -31,7 +32,7 @@ export async function readCatalog(params: URLSearchParams) {
     if (management && !canManage) throw new Error('管理者権限が必要です。');
     const { categories, settings, schemaReady } = await catalogOptions(db, companyId);
     const { page, search, category, pageSize } = catalogPage(params);
-    let query = db.from('products').select('*', { count: 'exact' }).eq('company_id', companyId);
+    let query = db.from('products').select('*,pos_tax_rules!products_pos_tax_rule_fk(*)', { count: 'exact' }).eq('company_id', companyId);
     if (!management) {
         query = query.eq('is_active', true);
         if (schemaReady && params.get('inventory') !== '1') query = query.eq('pos_visible', true);
@@ -50,7 +51,7 @@ export async function readCatalog(params: URLSearchParams) {
     if (error) throw new Error('商品一覧を取得できません。再読み込みしてください。');
     const products: CatalogProduct[] = (data || []).map(p => ({
         id: p.id, name: p.product_name, code: p.product_code || '', price: productPrice(p),
-        tax_rate: Number(p.tax_rate ?? 10), category: p.category || '未分類', category_id: p.category_id || null,
+        tax_rate: effectivePosTaxRate(p), category: p.category || '未分類', category_id: p.category_id || null,
         stock: p.stock ?? null, track_inventory: Boolean(p.track_inventory), image_url: imageRoute(p.id, p.image_path),
         pos_visible: p.pos_visible !== false, pos_favorite: Boolean(p.pos_favorite), pos_sort_order: p.pos_sort_order ?? 0,
     }));

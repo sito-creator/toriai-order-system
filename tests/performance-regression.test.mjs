@@ -43,7 +43,7 @@ const config=JSON.parse(await fs.readFile(new URL('../vercel.json',import.meta.u
 assert.ok(nodes(picker,n=>n.props?.role==='tablist').length);
 const historyHooks=hooks();let historyReads=0;
 const register=await loadModule('app/(dashboard)/pos/register.tsx',{
-    react:historyHooks.react,'@/utils/pos':{posTotals},'@/utils/pos-catalog':catalog,'./catalog-picker':{default:Marker},
+    react:historyHooks.react,'@/utils/pos':{posTotals},'@/utils/pos-catalog':catalog,'./catalog-picker':{default:Marker},'./checkout-qr':{default:()=>null},
 },{window:{location:{search:''},dispatchEvent(){}},Event:class Event{},fetch:async()=>{historyReads++;return {ok:true,json:async()=>({sales:[],products:[]})};}});
 historyHooks.reset();const registerTree=register.default({initialCatalog:{products:[],categories:[],settings:catalog.defaultPosSettings,schemaReady:true,canManage:true,total:0,page:0,pageSize:60}});
 await historyHooks.flush();assert.equal(historyReads,0);
