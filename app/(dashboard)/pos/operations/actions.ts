@@ -11,6 +11,26 @@ function finish(message: string): never {
     redirect('/pos/operations?' + new URLSearchParams({ message }).toString());
 }
 
+export async function receiveStock(form: FormData) {
+    const { db } = await catalogContext(true);
+    const quantityText = text(form, 'quantity');
+    const quantity = Number(quantityText);
+    if (!/^\d{1,6}$/.test(quantityText) || quantity < 1) finish('入荷数を1個以上で入力してください。');
+
+    const previousText = text(form, 'previous');
+    if (previousText && !/^\d{1,6}$/.test(previousText)) finish('在庫を確認し直してください。');
+    const previous = previousText ? Number(previousText) : null;
+    const stock = (previous ?? 0) + quantity;
+    if (stock > 999999) finish('登録後の在庫数が上限を超えます。');
+
+    const { error } = await db.rpc('pos_adjust_stock', {
+        p_product: text(form, 'product'), p_previous: previous, p_stock: stock,
+        p_track: true, p_reorder: -1, p_kind: 'receipt', p_note: `${quantity}個入荷`,
+    });
+    if (error) finish(error.message);
+    finish(`${quantity}個の入荷を登録しました。在庫は${stock}個です。`);
+}
+
 export async function adjustStock(form: FormData) {
     const { db } = await catalogContext(true);
     const previous = text(form, 'previous');

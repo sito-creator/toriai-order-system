@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { catalogContext } from '@/utils/pos-catalog-server';
-import { adjustStock, createTaxRule, setProductTaxRule } from './actions';
+import { adjustStock, createTaxRule, receiveStock, setProductTaxRule } from './actions';
 
 const labels: Record<string, string> = {
     opening: '初期在庫', sale: 'POS販売', reservation: 'カード決済の引当', release: '引当解除',
@@ -59,31 +59,41 @@ export default async function OperationsPage({ searchParams }: {
             {(onlyShort ? shortages.error : products.error) ? <p role="alert">商品在庫を取得できません。</p>
                 : !items.length ? <p>該当商品はありません。</p> : items.map(item => <div key={item.id} className="space-y-2 border-t pt-3">
                     <p className="font-medium">{item.product_name}{item.product_code && `（${item.product_code}）`}</p>
-                    <Link className="text-sm text-indigo-700 underline" href={`/pos/analytics?productId=${item.id}`}>販売実績</Link>
-                    <p className="text-sm text-slate-600">販売可能数 {item.stock ?? 0} ／ 発注点 {item.reorder_point ?? '未設定'}</p>
-                    {editable && <form action={adjustStock} className="flex flex-wrap items-end gap-2">
+                    <p className="text-sm text-slate-600">販売可能数 <strong>{item.stock ?? 0}</strong> ／ 発注点 {item.reorder_point ?? '未設定'}</p>
+                    {editable && <form action={receiveStock} className="flex flex-wrap items-end gap-2">
                         <input type="hidden" name="product" value={item.id} />
                         <input type="hidden" name="previous" value={item.stock ?? ''} />
-                        <label className="text-sm">調整後の販売可能数<input className={field + ' block w-28'} name="stock" type="number" min={0} max={999999} required defaultValue={item.stock ?? 0} /></label>
-                        <label className="text-sm">発注点<input className={field + ' block w-24'} name="reorder" type="number" min={0} max={999999} defaultValue={item.reorder_point ?? ''} /></label>
-                        <label className="text-sm">変動区分<select className={field + ' block'} name="kind">
-                            {['adjustment','count','receipt','return'].map(kind => <option value={kind} key={kind}>{labels[kind]}</option>)}
-                        </select></label>
-                        <label className="text-sm">関連発注<select className={field + ' block'} name="purchase">
-                            <option value="">未指定</option>{(purchases.data ?? []).map(p => <option key={p.id} value={p.id}>{p.purchase_number || p.id}</option>)}
-                        </select></label>
-                        <label className="text-sm">備考<input className={field + ' block'} name="note" maxLength={500} required /></label>
-                        <label className="self-center text-sm"><input type="checkbox" name="track" defaultChecked={item.track_inventory} /> 在庫管理する</label>
-                        <button className={submit}>保存</button>
+                        <label className="text-sm">入荷数<input className={field + ' block w-28'} name="quantity" type="number" inputMode="numeric" min={1} max={999999} required /></label>
+                        <button className={submit}>入荷を登録</button>
+                        {!item.track_inventory && <p className="basis-full text-sm text-slate-600">入荷を登録すると在庫管理が有効になります。</p>}
                     </form>}
-                    {editable && !rules.error && <form action={setProductTaxRule} className="flex flex-wrap items-end gap-2">
-                        <input type="hidden" name="product" value={item.id} />
-                        <label className="text-sm">POSの適用税率<select className={field + ' block'} name="rule" defaultValue={item.pos_tax_rule_id ?? ''}>
-                            <option value="">商品マスターの税率</option>
-                            {(rules.data ?? []).map(rule => <option key={rule.id} value={rule.id}>{rule.name} ({rule.rate}%)</option>)}
-                        </select></label>
-                        <button className={submit}>税率を設定</button>
-                    </form>}
+                    <details className="space-y-3">
+                        <summary className="w-fit cursor-pointer text-sm text-indigo-700">商品詳細・在庫設定</summary>
+                        <Link className="text-sm text-indigo-700 underline" href={`/pos/analytics?productId=${item.id}`}>販売実績</Link>
+                        {editable && <form action={adjustStock} className="flex flex-wrap items-end gap-2">
+                            <input type="hidden" name="product" value={item.id} />
+                            <input type="hidden" name="previous" value={item.stock ?? ''} />
+                            <label className="text-sm">調整後の販売可能数<input className={field + ' block w-28'} name="stock" type="number" min={0} max={999999} required defaultValue={item.stock ?? 0} /></label>
+                            <label className="text-sm">発注点<input className={field + ' block w-24'} name="reorder" type="number" min={0} max={999999} defaultValue={item.reorder_point ?? ''} /></label>
+                            <label className="text-sm">変動区分<select className={field + ' block'} name="kind">
+                                {['adjustment','count','receipt','return'].map(kind => <option value={kind} key={kind}>{labels[kind]}</option>)}
+                            </select></label>
+                            <label className="text-sm">関連発注<select className={field + ' block'} name="purchase">
+                                <option value="">未指定</option>{(purchases.data ?? []).map(p => <option key={p.id} value={p.id}>{p.purchase_number || p.id}</option>)}
+                            </select></label>
+                            <label className="text-sm">備考<input className={field + ' block'} name="note" maxLength={500} required /></label>
+                            <label className="self-center text-sm"><input type="checkbox" name="track" defaultChecked={item.track_inventory} /> 在庫管理する</label>
+                            <button className={submit}>保存</button>
+                        </form>}
+                        {editable && !rules.error && <form action={setProductTaxRule} className="flex flex-wrap items-end gap-2">
+                            <input type="hidden" name="product" value={item.id} />
+                            <label className="text-sm">POSの適用税率<select className={field + ' block'} name="rule" defaultValue={item.pos_tax_rule_id ?? ''}>
+                                <option value="">商品マスターの税率</option>
+                                {(rules.data ?? []).map(rule => <option key={rule.id} value={rule.id}>{rule.name} ({rule.rate}%)</option>)}
+                            </select></label>
+                            <button className={submit}>税率を設定</button>
+                        </form>}
+                    </details>
                 </div>)}
             <nav className="flex gap-4" aria-label="商品一覧のページ">
                 {page > 1 && <Link className="underline" href={`?page=${page - 1}&stock=${onlyShort ? 'short' : 'all'}`}>前へ</Link>}
