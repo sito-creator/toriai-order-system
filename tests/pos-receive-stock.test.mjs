@@ -6,6 +6,7 @@ test('quick receiving adds the entered amount and uses the existing concurrency 
     const calls = [];
     let error = null;
     const { receiveStock } = await loadModule('app/(dashboard)/pos/operations/actions.ts', {
+        'next/cache': { revalidatePath: () => {} },
         'next/navigation': { redirect: url => { throw new Error(new URL(url, 'https://example.test').searchParams.get('message')); } },
         '@/utils/pos-catalog-server': { catalogContext: async manager => {
             assert.equal(manager, true);
@@ -28,4 +29,26 @@ test('quick receiving adds the entered amount and uses the existing concurrency 
         await assert.rejects(receiveStock(form), /入荷数|上限/);
     }
     assert.equal(calls.length, 2);
+});
+
+
+test('detailed stock settings accept no note and refresh both inventory views', async () => {
+    const refreshed = [];
+    let received;
+    const { adjustStock } = await loadModule('app/(dashboard)/pos/operations/actions.ts', {
+        'next/cache': { revalidatePath: path => refreshed.push(path) },
+        'next/navigation': { redirect: url => { throw new Error(new URL(url, 'https://example.test').searchParams.get('message')); } },
+        '@/utils/pos-catalog-server': { catalogContext: async () => ({
+            db: { rpc: async (_name, parameters) => { received = parameters; return { error: null }; } },
+        }) },
+    });
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+        product: 'product-id', previous: '4', stock: '4', reorder: '3', track: 'on', kind: 'adjustment',
+    })) form.set(key, value);
+    await assert.rejects(adjustStock(form), /在庫設定を保存しました/);
+    assert.equal(received.p_stock, 4);
+    assert.equal(received.p_reorder, 3);
+    assert.equal(received.p_note, '商品詳細から在庫設定を保存');
+    assert.deepEqual(refreshed, ['/pos/operations', '/pos']);
 });

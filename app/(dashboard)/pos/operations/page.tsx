@@ -70,7 +70,7 @@ export default async function OperationsPage({ searchParams }: {
                     <details className="space-y-3">
                         <summary className="w-fit cursor-pointer text-sm text-indigo-700">商品詳細・在庫設定</summary>
                         <Link className="text-sm text-indigo-700 underline" href={`/pos/analytics?productId=${item.id}`}>販売実績</Link>
-                        {editable && <form action={adjustStock} className="flex flex-wrap items-end gap-2">
+                        {editable && <form key={`${item.stock}-${item.reorder_point}-${item.track_inventory}`} action={adjustStock} className="flex flex-wrap items-end gap-2">
                             <input type="hidden" name="product" value={item.id} />
                             <input type="hidden" name="previous" value={item.stock ?? ''} />
                             <label className="text-sm">調整後の販売可能数<input className={field + ' block w-28'} name="stock" type="number" min={0} max={999999} required defaultValue={item.stock ?? 0} /></label>
@@ -81,11 +81,11 @@ export default async function OperationsPage({ searchParams }: {
                             <label className="text-sm">関連発注<select className={field + ' block'} name="purchase">
                                 <option value="">未指定</option>{(purchases.data ?? []).map(p => <option key={p.id} value={p.id}>{p.purchase_number || p.id}</option>)}
                             </select></label>
-                            <label className="text-sm">備考<input className={field + ' block'} name="note" maxLength={500} required /></label>
+                            <label className="text-sm">備考（任意）<input className={field + ' block'} name="note" maxLength={500} /></label>
                             <label className="self-center text-sm"><input type="checkbox" name="track" defaultChecked={item.track_inventory} /> 在庫管理する</label>
                             <button className={submit}>保存</button>
                         </form>}
-                        {editable && !rules.error && <form action={setProductTaxRule} className="flex flex-wrap items-end gap-2">
+                        {editable && !rules.error && <form key={item.pos_tax_rule_id ?? 'default'} action={setProductTaxRule} className="flex flex-wrap items-end gap-2">
                             <input type="hidden" name="product" value={item.id} />
                             <label className="text-sm">POSの適用税率<select className={field + ' block'} name="rule" defaultValue={item.pos_tax_rule_id ?? ''}>
                                 <option value="">商品マスターの税率</option>

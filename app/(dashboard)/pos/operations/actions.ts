@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { catalogContext } from '@/utils/pos-catalog-server';
 
@@ -9,6 +10,12 @@ function text(form: FormData, key: string) {
 
 function finish(message: string): never {
     redirect('/pos/operations?' + new URLSearchParams({ message }).toString());
+}
+
+function finishStockSave(message: string): never {
+    revalidatePath('/pos/operations');
+    revalidatePath('/pos');
+    return finish(message);
 }
 
 export async function receiveStock(form: FormData) {
@@ -28,7 +35,7 @@ export async function receiveStock(form: FormData) {
         p_track: true, p_reorder: -1, p_kind: 'receipt', p_note: `${quantity}個入荷`,
     });
     if (error) finish(error.message);
-    finish(`${quantity}個の入荷を登録しました。在庫は${stock}個です。`);
+    finishStockSave(`${quantity}個の入荷を登録しました。在庫は${stock}個です。`);
 }
 
 export async function adjustStock(form: FormData) {
@@ -41,10 +48,11 @@ export async function adjustStock(form: FormData) {
         p_product: text(form, 'product'),
         p_previous: previous === '' ? null : Number(previous),
         p_stock: Number(stock), p_reorder: reorder === '' ? null : Number(reorder),
-        p_track: form.get('track') === 'on', p_kind: text(form, 'kind'), p_note: text(form, 'note'),
+        p_track: form.get('track') === 'on', p_kind: text(form, 'kind'), p_note: text(form, 'note') || '商品詳細から在庫設定を保存',
         p_purchase: text(form, 'purchase') || null,
     });
-    finish(error?.message ?? '在庫設定を保存しました。');
+    if (error) finish(error.message);
+    finishStockSave('在庫設定を保存しました。');
 }
 
 export async function createTaxRule(form: FormData) {
@@ -62,5 +70,6 @@ export async function setProductTaxRule(form: FormData) {
     const { db, companyId } = await catalogContext(true);
     const { data, error } = await db.from('products').update({ pos_tax_rule_id: text(form, 'rule') || null })
         .eq('company_id', companyId).eq('id', text(form, 'product')).select('id').maybeSingle();
-    finish(error || !data ? '商品の税率を変更できませんでした。' : '商品に税率を設定しました。');
+    if (error || !data) finish('商品の税率を変更できませんでした。');
+    finishStockSave('商品に税率を設定しました。');
 }
