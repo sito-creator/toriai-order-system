@@ -31,7 +31,10 @@ export default async function OrdersPage({
         .eq('company_id', companyId)
         .order('created_at', { ascending: false });
 
-    if (query.status) {
+    if (query.status === '取消済') {
+        // POS cancellations and manual cancellations use different stored statuses.
+        dbQuery = dbQuery.in('status', ['取消済', 'キャンセル']);
+    } else if (query.status) {
         dbQuery = dbQuery.eq('status', query.status);
     }
 
