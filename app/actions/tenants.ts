@@ -272,73 +272,9 @@ export async function deleteTenant(tenantId: string) {
         throw new Error('自社は削除できません');
     }
 
-    const { createAdminClient } = await import('@/utils/supabase/admin');
-    const adminSupabase = createAdminClient();
-
-    // === 循環参照の解決: companies ↔ franchises ===
-    // まず対象会社の franchise_id を取得
-    const { data: targetCompany } = await adminSupabase
-        .from('companies')
-        .select('id, franchise_id')
-        .eq('id', tenantId)
-        .single();
-
-    const franchiseId = targetCompany?.franchise_id;
-
-    // 1. 紐づくお客様会社を処理
-    const { data: childCompanies, error: childError } = await adminSupabase
-        .from('companies')
-        .select('id, franchise_id')
-        .eq('parent_company_id', tenantId);
-    if (childError) throw new Error('関連会社の確認に失敗しました。');
-
-    // Check retention before any existing profile or membership deletions.
-    const companyIds = [tenantId, ...(childCompanies ?? []).map(company => company.id)];
-    const retained = await Promise.all(['tenant_contracts', 'pos_inventory_movements', 'pos_tax_rules', 'pos_sales']
-        .map(table => adminSupabase.from(table).select('company_id').in('company_id', companyIds).limit(1)));
-    if (retained.some(result => result.error)) throw new Error('保管対象データを確認できませんでした。');
-    if (retained.some(result => result.data?.length)) {
-        throw new Error('契約またはPOSの保管データがあるため削除できません。契約設定から利用を停止してください。');
-    }
-
-    if (childCompanies && childCompanies.length > 0) {
-        const childIds = childCompanies.map(c => c.id);
-        await adminSupabase.from('profiles').delete().in('company_id', childIds);
-        // 子会社の franchise_id 参照を解除してから削除
-        await adminSupabase.from('companies').update({ franchise_id: null }).in('id', childIds);
-        await adminSupabase.from('franchises').delete().in('owner_company_id', childIds);
-        await adminSupabase.from('companies').delete().in('id', childIds);
-    }
-
-    // 2. プロファイルを削除
-    await adminSupabase.from('profiles').delete().eq('company_id', tenantId);
-
-    // 3. 招待レコードを削除
-    await adminSupabase.from('company_invitations').delete().eq('company_id', tenantId);
-
-    // 4. franchise_membersを削除
-    await adminSupabase.from('franchise_members').delete().eq('company_id', tenantId);
-
-    // 5. ★ 循環参照の解決 ★
-    // (a) 対象会社の franchise_id を null にする（companies → franchises の参照を切る）
-    await adminSupabase.from('companies').update({ franchise_id: null }).eq('id', tenantId);
-
-    // (b) 同じfranchiseを参照している他の会社の franchise_id も null にする
-    if (franchiseId) {
-        await adminSupabase.from('companies').update({ franchise_id: null }).eq('franchise_id', franchiseId);
-    }
-
-    // 6. franchisesレコードを削除（もう参照がないので安全）
-    await adminSupabase.from('franchises').delete().eq('owner_company_id', tenantId);
-    if (franchiseId) {
-        await adminSupabase.from('franchises').delete().eq('id', franchiseId);
-    }
-
-    // 7. 会社本体を削除
-    const { error } = await adminSupabase
-        .from('companies')
-        .delete()
-        .eq('id', tenantId);
+    const { error } = await ctx.supabase.rpc('delete_tenant_with_accounts', {
+        target_id: tenantId,
+    });
 
     if (error) {
         throw new Error('削除に失敗: ' + error.message);
