@@ -26,12 +26,17 @@ create function public.fail_test_insert() returns trigger language plpgsql as $$
 create trigger fail_test_insert before insert on order_lines for each row execute function fail_test_insert();
 `);
 await db.exec(await fs.readFile(new URL('../supabase_migration_atomic_order_save.sql',import.meta.url),'utf8'));
+await db.exec(await fs.readFile(new URL('../supabase_migration_order_tax_by_rate.sql',import.meta.url),'utf8'));
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
 await db.exec('set role authenticated');
 const header={order_number:'REGRESSION',customer_id:customer,order_date:'2026-11-14',delivery_date:null};
 let lines=[{product_id:product,product_name:'regression',quantity:2,unit_price:1200,tax_rate:10,amount:1,tax_amount:999}];
 const save=(id,h=header,l=lines)=>db.query('select public.save_order_with_lines($1,$2,$3) as id',[id,h,l]);
 const id=(await save(null)).rows[0].id;
+const split = [10,8,10,8,0].map(rate => ({...lines[0],quantity:1,unit_price:7,tax_rate:rate}));
+const splitId = (await save(null,header,split)).rows[0].id;
+assert.equal(Number((await db.query('select total_amount from orders where id=$1',[splitId])).rows[0].total_amount),37);
+assert.deepEqual((await db.query('select tax_amount from order_lines where order_id=$1 order by line_no',[splitId])).rows.map(row=>Number(row.tax_amount)),[0,0,1,1,0]);
 const snapshot=async()=>({header:(await db.query('select * from orders where id=$1',[id])).rows,lines:(await db.query('select * from order_lines where order_id=$1 order by line_no',[id])).rows});
 assert.equal(Number((await snapshot()).header[0].total_amount),2640);
 lines[0].quantity=3;await save(id);

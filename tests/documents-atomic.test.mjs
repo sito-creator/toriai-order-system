@@ -26,10 +26,17 @@ const migration=await fs.readFile(new URL('../supabase_migration_additional_fixe
 // The migration is safely repeatable and never backfills legacy taxes.
 await db.exec(migration);
 await db.exec(`create function public.fail_qa_line() returns trigger language plpgsql as $$begin if new.unit_price=99123 then raise exception 'forced line failure';end if;return new;end$$;create trigger fail_qa_purchase before insert on purchase_lines for each row execute function fail_qa_line();create trigger fail_qa_quote before insert on quote_lines for each row execute function fail_qa_line();create trigger fail_qa_invoice before insert on invoice_lines for each row execute function fail_qa_line();`);
+await db.exec(await fs.readFile(new URL('../supabase_migration_document_tax_by_rate.sql',import.meta.url),'utf8'));
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);await db.exec('set role authenticated');
 const line={product_id:product,product_name:'研修',quantity:3,unit_price:100,tax_rate:8,amount:9999,tax_amount:9999};
 const header={customer_id:customer,quote_number:'QA',invoice_number:'QA',subject:'qa',valid_until:'2026-11-30',issue_date:'2026-11-14',due_date:'2026-12-20'};
 const saveDoc=(kind,h=header,l=[line])=>db.query('select create_document_with_lines($1,$2,$3) as id',[kind,h,l]);
+for (const kind of ['invoice','quote']) {
+ const split = [10,8,10,8,0].map(rate=>({...line,quantity:1,unit_price:7,tax_rate:rate}));
+ const id = (await saveDoc(kind,header,split)).rows[0].id;
+ assert.equal(Number((await db.query(`select total_amount from ${kind}s where id=$1`,[id])).rows[0].total_amount),37);
+ assert.deepEqual((await db.query(`select tax_amount from ${kind}_lines where ${kind}_id=$1 order by line_no`,[id])).rows.map(row=>Number(row.tax_amount)),[0,0,1,1,0]);
+}
 const count=async(table)=>Number((await db.query(`select count(*) as n from ${table}`)).rows[0].n);
 for(const kind of ['quote','invoice']){
  const table=kind==='quote'?'quotes':'invoices',lt=kind==='quote'?'quote_lines':'invoice_lines',fk=kind==='quote'?'quote_id':'invoice_id';

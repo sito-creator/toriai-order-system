@@ -28,7 +28,18 @@ type Line = {
 };
 
 export default function OrderLinesForm({ products, initialLines = [], title = "受注明細", showDeliveryDate = false }: { products: Product[], initialLines?: Line[], title?: string, showDeliveryDate?: boolean }) {
-    const [lines, setLines] = useState<Line[]>(initialLines);
+    const [draftLines, setLines] = useState<Line[]>(initialLines);
+
+    // Allocate the difference in rounded tax as each line enters its rate group.
+    const amountsByRate = new Map<number, number>();
+    const lines = draftLines.map(line => {
+        const rate = Number(line.tax_rate);
+        const previous = amountsByRate.get(rate) ?? 0;
+        const next = previous + Number(line.amount);
+        amountsByRate.set(rate, next);
+        const tax = rate < 0 ? 0 : Math.floor(next * rate / 100) - Math.floor(previous * rate / 100);
+        return { ...line, tax_amount: tax };
+    });
 
     const addLine = () => {
         setLines(prev => [...prev, {
@@ -55,24 +66,15 @@ export default function OrderLinesForm({ products, initialLines = [], title = "�
 
             if (field === 'product_id') {
                 const product = products.find(p => p.id === value);
-                if (product) {
-                    line.product_id = product.id;
-                    line.product_name = product.product_name;
-                    line.unit_price = productPrice(product);
-                    line.tax_rate = Number(product.tax_rate ?? 10);
-                    line.amount = line.quantity * line.unit_price;
-                    line.tax_amount = line.tax_rate < 0 ? 0 : Math.floor(line.amount * line.tax_rate / 100);
-                }
+                line.product_id = product?.id ?? '';
+                line.product_name = product?.product_name ?? '';
+                line.unit = product?.unit ?? '';
+                line.unit_price = product ? productPrice(product) : 0;
+                line.tax_rate = Number(product?.tax_rate ?? 10);
             } else {
                 (line as any)[field] = value;
-                if (field === 'quantity' || field === 'unit_price') {
-                    line.amount = Number(line.quantity) * Number(line.unit_price);
-                    line.tax_amount = line.tax_rate < 0 ? 0 : Math.floor(line.amount * line.tax_rate / 100);
-                }
-                if (field === 'tax_rate') {
-                    line.tax_amount = Number(value) < 0 ? 0 : Math.floor(line.amount * Number(value) / 100);
-                }
             }
+            line.amount = Number(line.quantity) * Number(line.unit_price);
 
             updated[index] = line;
             return updated;
@@ -130,6 +132,7 @@ export default function OrderLinesForm({ products, initialLines = [], title = "�
                                             <a href="/products/new" target="_blank" className="text-[10px] text-indigo-600 hover:text-indigo-800 font-normal">マスタ追加</a>
                                         </label>
                                         <select
+                                            required={!line.product_name}
                                             value={line.product_id}
                                             aria-label={`明細${i + 1}の商品`}
                                             title={line.product_name}
