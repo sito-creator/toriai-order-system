@@ -1,3 +1,5 @@
+import { isRecognizedPurchase } from '@/utils/purchase-status';
+import { isPostedInvoice } from '@/utils/accounting-status';
 import { createClient } from '@/utils/supabase/server';
 import { BookOpen, Settings } from 'lucide-react';
 import Link from 'next/link';
@@ -40,7 +42,7 @@ export default async function JournalPage() {
 
     if (invoices) {
         for (const inv of invoices) {
-            if (!inv.total_amount) continue;
+            if (!inv.total_amount || !isPostedInvoice(inv)) continue;
             journalEntries.push({
                 id: `inv-sale-${inv.id}`, date: inv.issue_date || '',
                 debit_account: '売掛金', credit_account: '売上高', amount: inv.total_amount,
@@ -60,7 +62,7 @@ export default async function JournalPage() {
 
     if (purchases) {
         for (const pur of purchases) {
-            if (!pur.total_amount) continue;
+            if (!pur.total_amount || !isRecognizedPurchase(pur)) continue;
             journalEntries.push({
                 id: `pur-${pur.id}`, date: pur.purchase_date || '',
                 debit_account: '仕入高', credit_account: '買掛金', amount: pur.total_amount,

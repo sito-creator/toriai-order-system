@@ -1,4 +1,4 @@
-export type PosLine = { product_id: string; name: string; price: number; quantity: number; tax_rate: number };
+export type PosLine = { product_id: string; name: string; price: number; quantity: number; tax_rate: number; product_code?: string | null; category_name?: string | null; category_id?: string | null };
 
 export function posPaymentState(session: { metadata?: { pos_sale_id?: string }; amount_total?: number; currency?: string; payment_status?: string; status?: string }, sale: {id:string;total:number}): 'paid' | 'voided' | null {
     if (session.metadata?.pos_sale_id !== sale.id || session.amount_total !== sale.total || session.currency !== 'jpy') throw new Error('決済内容が会計と一致しません。');
@@ -10,7 +10,7 @@ export function posPaymentState(session: { metadata?: { pos_sale_id?: string }; 
 export function posTotals(lines: PosLine[]) {
     const groups = new Map<number, number>();
     for (const line of lines) {
-        if (!Number.isSafeInteger(line.price) || line.price < 0 || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 999 || ![0, 8, 10].includes(line.tax_rate)) throw new Error('数量・単価・税率を確認してください。');
+        if (!Number.isSafeInteger(line.price) || line.price < 0 || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 999 || !Number.isSafeInteger(line.tax_rate) || line.tax_rate < 0 || line.tax_rate > 100) throw new Error('数量・単価・税率を確認してください。');
         groups.set(line.tax_rate, (groups.get(line.tax_rate) || 0) + line.price * line.quantity);
     }
     const taxes = [...groups].sort(([a], [b]) => b - a).map(([rate, subtotal]) => ({ rate, subtotal, tax: Math.floor(subtotal * rate / 100) }));
