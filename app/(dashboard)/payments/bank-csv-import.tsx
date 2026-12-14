@@ -63,20 +63,24 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
 
     const handleConfigure = () => {
         if (amountCol < 0) return;
-        const parsed = rows
-            .map(row => {
-                const amtStr = (row[amountCol] || '').replace(/[,¥￥\s]/g, '');
-                const amt = parseFloat(amtStr);
-                if (isNaN(amt) || amt <= 0) return null;
-
-                return {
-                    date: dateCol >= 0 ? row[dateCol] || '' : '',
-                    amount: amt,
-                    desc: descCol >= 0 ? row[descCol] || '' : '',
-                    invoiceId: '',
-                };
-            })
-            .filter(Boolean) as typeof matchRows;
+        const parsed: typeof matchRows = [];
+        for (const [index, row] of rows.entries()) {
+            const raw = (row[amountCol] ?? '').trim();
+            if (!raw) continue;
+            const valid = /^[¥￥]?\s*-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(raw);
+            const amount = Number(raw.replace(/[,¥￥\s]/g, ''));
+            if (!valid || !Number.isSafeInteger(amount)) {
+                setError(`データの${index + 1}行目の入金額「${raw}」を確認してください。`);
+                return;
+            }
+            if (amount <= 0) continue;
+            parsed.push({
+                date: dateCol >= 0 ? row[dateCol] || '' : '',
+                amount,
+                desc: descCol >= 0 ? row[descCol] || '' : '',
+                invoiceId: '',
+            });
+        }
         setMatchRows(matchBankRows(parsed,unpaidInvoices));
         setError('');
         setStep('match');

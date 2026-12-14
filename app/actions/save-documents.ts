@@ -34,13 +34,19 @@ export async function createQuoteForOrder(form:FormData):Promise<{id?:string;err
     try {
         const companyId=await getCurrentCompanyId();
         const supabase=await createClient();
-        const {data:order,error}=await supabase.from('orders').select('*, order_lines(*,products(product_name))').eq('id',String(form.get('order_id'))).eq('company_id',companyId).maybeSingle();
+        const {data:order,error}=await supabase.from('orders').select('*, order_lines(*,products(product_name,unit))').eq('id',String(form.get('order_id'))).eq('company_id',companyId).maybeSingle();
         if(error||!order||order.pos_sale_id)return {error:'対象の受注を確認できません。'};
         const quoteForm=new FormData();
         quoteForm.set('customer_id',order.customer_id||'');
         quoteForm.set('subject',`${order.order_number} のお見積り`);
         if(order.delivery_date)quoteForm.set('valid_until',order.delivery_date);
-        quoteForm.set('lines',JSON.stringify((order.order_lines||[]).map((line:any)=>({...line,product_name:line.item_name||line.products?.product_name||'名称未設定',tax_rate:line.tax_rate??-1}))));
+        const quoteLines = (order.order_lines || []).map((line: any) => ({
+            ...line,
+            product_name: line.item_name || line.products?.product_name || '名称未設定',
+            unit: line.unit ?? line.products?.unit ?? '',
+            tax_rate: line.tax_rate ?? -1,
+        }));
+        quoteForm.set('lines', JSON.stringify(quoteLines));
         return save('quote',quoteForm);
     }catch{return {error:'見積書を保存できませんでした。'};}
 }

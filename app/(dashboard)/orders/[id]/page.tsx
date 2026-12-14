@@ -77,7 +77,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 <div className="flex-1">
                     <div className="flex items-center gap-3">
                         <h1 className="text-2xl font-bold text-slate-900">{order.order_number || '受注番号なし'}</h1>
-                        <form action={updateOrderStatus} className="flex items-center gap-2">
+                        <form key={order.status} action={updateOrderStatus} className="flex items-center gap-2">
                             <div className={`relative inline-flex items-center rounded-full border ${statusConfig.color} hover:opacity-80 transition-opacity`}>
                                 <div className="pl-3 pointer-events-none">
                                     {statusConfig.icon}

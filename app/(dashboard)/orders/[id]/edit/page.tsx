@@ -31,7 +31,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
             order_lines (
                 *,
                 products (
-                    product_name
+                    product_name, unit
                 )
             )
         `)
@@ -51,6 +51,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         .map((line: any) => ({
             product_id: line.product_id,
             product_name: line.item_name || line.products?.product_name || '',
+            unit: line.unit ?? line.products?.unit ?? '',
             quantity: line.quantity,
             unit_price: line.unit_price,
             amount: line.amount,
@@ -109,6 +110,11 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
 
                 {/* 明細行（Client Component） */}
                 <OrderLinesForm products={activeProducts} initialLines={initialLines} />
+
+                <label className="block space-y-2 mb-6">
+                    <span className="text-sm font-bold text-slate-700">備考・メモ</span>
+                    <textarea name="notes" rows={3} defaultValue={order.notes ?? ''} className="w-full rounded-lg border border-slate-200 px-3 py-2.5" />
+                </label>
 
                 {/* 送信 */}
                 <div className="flex justify-end gap-3">

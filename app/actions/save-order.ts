@@ -16,10 +16,13 @@ export async function saveOrder(id: string | null, form: FormData): Promise<{id?
         const supabase = await createClient();
         const {data, error} = await supabase.rpc('save_order_with_lines', {
             p_order_id: id,
-            p_header: {order_number:form.get('order_number'), customer_id:form.get('customer_id'), order_date:form.get('order_date'), delivery_date:form.get('delivery_date')},
+            p_header: {order_number:form.get('order_number'), customer_id:form.get('customer_id'), order_date:form.get('order_date'), delivery_date:form.get('delivery_date'), ...(form.has('notes') ? {notes: form.get('notes')} : {})},
             p_lines: lines,
         });
         if (error || !data) {
+            if (error?.code === '23505' && error.message === 'duplicate_company_order_number') {
+                return {error:'この受注番号はすでに登録されています。別の番号を入力してください。'};
+            }
             console.error('Order save failed', {code:error?.code});
             return {error:'受注を保存できませんでした。入力内容は保持されています。再度お試しください。'};
         }

@@ -1,3 +1,4 @@
+import { japanDate } from '@/utils/business-date';
 import OrderSaveForm from '@/app/components/order-save-form';
 import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
@@ -76,7 +77,7 @@ export default async function NewOrderPage() {
 
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-slate-700">受注日</label>
-                            <input name="order_date" type="date" defaultValue={new Date().toISOString().split('T')[0]} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer" />
+                            <input name="order_date" type="date" defaultValue={japanDate()} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer" />
                         </div>
 
                         <div className="space-y-2">
