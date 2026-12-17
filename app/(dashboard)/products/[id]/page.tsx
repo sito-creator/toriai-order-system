@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { ArrowLeft, Save, Trash2 } from 'lucide-react';
 import { getCurrentCompanyId } from '@/utils/auth';
 import { updateProduct } from '@/app/actions/products';
+import { revalidatePath } from 'next/cache';
+import DeleteMasterButton from '@/app/components/delete-master-button';
 import ProductForm from '../new/product-form';
 import ProductCatalogSection from '../catalog-section';
 
-export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProductDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{error?:string}> }) {
     const { id } = await params;
+    const query = searchParams ? await searchParams : {};
     const supabase = await createClient();
     const companyId = await getCurrentCompanyId();
 
@@ -24,10 +27,16 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         notFound();
     }
 
-    async function deleteProduct() {
+    async function deleteProduct(form: FormData) {
         'use server';
+        const fail = (message: string) => redirect(`/products/${id}?error=${encodeURIComponent(message)}`);
+        if (form.get('confirm_delete') !== id) fail('削除確認を行ってください。');
+        const currentCompany = await getCurrentCompanyId();
         const supabase = await createClient();
-        await supabase.from('products').delete().eq('id', id);
+        const { data, error } = await supabase.from('products').delete().eq('id', id).eq('company_id', currentCompany).select('id').maybeSingle();
+        if (error) fail(error.code === '23503' ? '取引で使用されているため削除できません。必要に応じて販売停止にしてください。' : '削除を保存できませんでした。入力内容と権限を確認してください。');
+        if (!data) fail('商品が存在しないか、削除する権限がありません。');
+        revalidatePath('/products');revalidatePath('/pos');
         redirect('/products');
     }
 
@@ -41,14 +50,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                     <h1 className="text-2xl font-bold text-slate-900">商品の編集</h1>
                     <p className="text-slate-500 mt-1">商品マスタの情報を更新します</p>
                 </div>
-                <form action={deleteProduct}>
-                    <button type="submit" className="flex items-center gap-2 px-4 py-2.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl font-bold text-sm transition-colors">
-                        <Trash2 size={16} />
-                        <span>削除</span>
-                    </button>
-                </form>
+                <DeleteMasterButton id={id} name={product.product_name} entityLabel="商品" action={deleteProduct} />
             </div>
 
+            {query.error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-700">{query.error}</p>}
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
                 <ProductForm saveProductAction={updateProduct.bind(null, id)}>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -27,7 +27,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         .single();
 
     // 明細行取得
-    const { data: linesData } = await supabase
+    const { data: linesData, error: linesError } = await supabase
         .from('quote_lines')
         .select('*')
         .eq('quote_id', id);
@@ -45,6 +45,14 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
             </div>
         );
     }
+
+    if (linesError) return (
+        <div role="alert" className="rounded-xl bg-rose-50 p-6 text-rose-800">
+            <h1 className="text-xl font-bold">見積明細を読み込めませんでした</h1>
+            <p className="mt-2">明細が未登録かどうかを確認できないため、帳票の表示・印刷を停止しています。画面を再読み込みしてください。</p>
+            <Link href="/quotes" className="mt-4 inline-block underline">見積書一覧へ戻る</Link>
+        </div>
+    );
 
     // 自社情報を取得
     const { data: { user } } = await supabase.auth.getUser();

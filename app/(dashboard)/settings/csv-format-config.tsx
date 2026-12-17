@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react';
 import { Upload, Plus, Trash2, ArrowUp, ArrowDown, FileSpreadsheet } from 'lucide-react';
+import { csvRecords, decodeProductCsv } from '@/utils/product-csv';
 
 const INTERNAL_FIELDS = [
     { value: '', label: '-- 項目を選択 --' },
@@ -24,6 +25,8 @@ type CsvFormat = { columns: ColumnMapping[]; encoding: string; delimiter: string
 
 export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat; onChange: (v: CsvFormat) => void; }) {
     const fileRef = useRef<HTMLInputElement>(null);
+    const revision = useRef(0);
+    const [templateError, setTemplateError] = useState('');
     const columns = value?.columns || [];
     const encoding = value?.encoding || 'utf-8';
     const delimiter = value?.delimiter || ',';
@@ -32,28 +35,15 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
         onChange({ columns: cols, encoding: enc || encoding, delimiter: delim || delimiter });
     };
 
-    const parseCSVLine = (line: string, d: string = ','): string[] => {
-        const result: string[] = []; let current = '', inQ = false;
-        const sep = d === '\\t' ? '\t' : d;
-        for (let i = 0; i < line.length; i++) {
-            const c = line[i];
-            if (c === '"') { if (inQ && line[i + 1] === '"') { current += '"'; i++; } else inQ = !inQ; }
-            else if (c === sep && !inQ) { result.push(current); current = ''; }
-            else current += c;
-        }
-        result.push(current);
-        return result;
-    };
-
-    const handleTemplate = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleTemplate = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const text = ev.target?.result as string;
-            const lines = text.split(/\r?\n/).filter(l => l.trim());
-            if (!lines.length) return;
-            const hdrs = parseCSVLine(lines[0], delimiter);
+        const current = ++revision.current;
+        setTemplateError('');
+        try {
+            const contents = decodeProductCsv(await file.arrayBuffer());
+            const hdrs = csvRecords(contents, delimiter === '\\t' ? '\t' : delimiter)[0];
+            if (!hdrs?.length || hdrs.every(h => !h.trim())) throw new Error('見出しがありません。');
             const newCols: ColumnMapping[] = hdrs.map(h => {
                 const l = h.toLowerCase().trim();
                 let field = '';
@@ -67,14 +57,16 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
                 else if (l.includes('税区分') || l.includes('税')) field = 'tax_category';
                 return { header: h.trim(), field, fixedValue: '' };
             });
-            update(newCols);
-        };
-        reader.readAsText(file, 'UTF-8');
+            if (current === revision.current) update(newCols);
+        } catch {
+            if (current === revision.current) setTemplateError('テンプレートを読み込めませんでした。UTF-8またはShift_JISのCSVと区切り文字を確認してください。');
+        }
         if (e.target) e.target.value = '';
     };
 
     return (
         <div className="space-y-6">
+            {templateError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{templateError}</p>}
             {/* Template Upload */}
             <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center hover:border-indigo-300 transition-all">
                 <input type="file" ref={fileRef} className="hidden" accept=".csv,.tsv,.txt" onChange={handleTemplate} />

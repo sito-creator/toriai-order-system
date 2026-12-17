@@ -45,7 +45,7 @@ export function catalogPage(params: URLSearchParams) {
     if (!Number.isInteger(page) || page < 0 || page > 10000) throw new Error('ページ指定が不正です。');
     const raw = (params.get('q') || '').trim().slice(0, 100);
     // PostgREST filters must not accept filter syntax or wildcard injection from search text.
-    const search = raw.replace(/[%,_().*\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    const search = raw.replace(/[%,().*\\]/g, ' ').replace(/_/g, '\\_').replace(/\s+/g, ' ').trim();
     const category = params.get('category') || 'all';
     if (!['all', 'uncategorized'].includes(category) && !uuidPattern.test(category)) throw new Error('カテゴリーが不正です。');
     return { page, search, category, pageSize: 60 };

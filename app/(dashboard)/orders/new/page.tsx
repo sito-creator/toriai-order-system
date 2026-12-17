@@ -1,4 +1,5 @@
 import { japanDate } from '@/utils/business-date';
+import { documentNumber } from '@/utils/document-number';
 import OrderSaveForm from '@/app/components/order-save-form';
 import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
@@ -31,11 +32,7 @@ export default async function NewOrderPage() {
     const activeProducts = products?.filter(p => p.is_active !== false) || [];
 
     // 受注番号を自動生成
-    const year = new Date().getFullYear();
-    const { count } = await supabase
-        .from('orders')
-        .select('*', { count: 'exact', head: true });
-    const orderNumber = `ORD-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+    const orderNumber = documentNumber('ORD');
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
