@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { csvRecords } from '../utils/product-csv.ts';
+import { contactCsvRows, supplierProductCsvRows } from '../utils/master-csv.ts';
+import { detectBankColumns, isOutgoingBankColumn } from '../utils/bank-columns.ts';
+
+const contacts = contactCsvRows(csvRecords('会社名,担当者,メール\r\n架空A,"担当\r\n者",qa@example.invalid'), 'own', 'customers');
+assert.equal(contacts.length, 1); assert.equal(contacts[0].contact_name, '担当\r\n者'); assert.equal(contacts[0].company_id, 'own');
+assert.throws(() => contactCsvRows(csvRecords('会社名,メール\n,qa@example.invalid'), 'own', 'customers'), /2行目/);
+assert.throws(() => contactCsvRows(csvRecords('会社名,company_name\nA,B'), 'own', 'customers'), /重複/);
+assert.throws(() => contactCsvRows(csvRecords('会社名,メール\nA'), 'own', 'suppliers'), /列数/);
+assert.throws(() => contactCsvRows(csvRecords('会社名\nA'), '', 'customers'), /所属/);
+const suppliers = [{ id: 's', company_name: '架空仕入先' }], products = [{ id: 'p', product_name: '架空ノート' }];
+const rows = (price='500', quantity='2', lead='0') => csvRecords(`仕入先,商品名,仕入先商品コード,仕入単価,最小発注数,単位,リードタイム\n架空仕入先,架空ノート,QA,"${price}",${quantity},箱,${lead}`);
+const parse = data => supplierProductCsvRows(data, 'own', suppliers, products);
+let result = parse(rows());
+assert.deepEqual(result[0], {company_id:'own', supplier_id:'s', product_id:'p', supplier_product_code:'QA', supplier_product_name:'架空ノート', purchase_price:500, min_order_qty:2, unit:'箱', lead_time_days:0});
+assert.equal(parse(rows('0'))[0].purchase_price, 0);
+assert.equal(parse(rows('1,000','',''))[0].purchase_price, 1000);
+assert.equal(parse(rows('1','',''))[0].min_order_qty, 1);
+assert.equal(parse(rows('1','',''))[0].lead_time_days, null);
+for (const price of ['abc', '100abc', '1,00', '-1', '1.5', '', 'Infinity', '1e3', '9007199254740992']) assert.throws(() => parse(rows(price)), /2行目/);
+for (const qty of ['0', '-1', '1.5', 'abc']) assert.throws(() => parse(rows('500',qty)), /最小発注数/);
+for (const lead of ['-1', '1.5', 'abc']) assert.throws(() => parse(rows('500','1',lead)), /リードタイム/);
+assert.throws(() => parse(rows().concat([['不明仕入先','架空ノート','QA2','500','1','箱','0']])), /3行目/);
+assert.throws(() => supplierProductCsvRows(rows(),'own',[...suppliers,...suppliers],products), /複数/);
+assert.throws(() => supplierProductCsvRows(rows(),'own',suppliers,[]), /商品.*見つかりません/);
+assert.equal(parse(csvRecords('仕入先,仕入先商品名,仕入単価\n架空仕入先,独自商品,100'))[0].product_id, null);
+
+assert.deepEqual(detectBankColumns(['日付','出金額','入金額','摘要']), {date:0,amount:2,description:3});
+assert.equal(detectBankColumns(['出金額','入金額']).amount,1);
+for (const header of [['出金額'],['残高'],['金額','入金額','お預り金額'],['入金額','入金額'],['出金額','金額'],['入出金額'],['手数料']]) assert.equal(detectBankColumns(header).amount,-1);
+assert.equal(detectBankColumns(['日付','金額','摘要']).amount,1);
+assert.equal(detectBankColumns(['debit_amount','credit_amount','balance']).amount,1);
+assert.equal(isOutgoingBankColumn('お引出し金額'),true);
+console.log('PASS: multiline contacts with tenant; strict full-batch supplier numeric/unit/master validation; bank deposit column beats withdrawal and refuses ambiguity');

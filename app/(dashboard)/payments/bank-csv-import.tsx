@@ -5,6 +5,8 @@ import { Upload, FileText, CheckCircle2, X, ArrowRight, Banknote, AlertCircle, C
 import { reconcileBankRows } from './payment-actions';
 import { matchBankRows, bankSelectionError } from '@/utils/bank-matching';
 import { paymentDate } from '@/utils/payment-date';
+import { detectBankColumns, isOutgoingBankColumn } from '@/utils/bank-columns';
+import { csvRecords } from '@/utils/product-csv';
 
 type Invoice = { id: string; invoice_number: string; total_amount: number; customer_name: string; due_date: string; };
 
@@ -23,41 +25,28 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
     const [error,setError] = useState('');
     const selectionError=bankSelectionError(matchRows,unpaidInvoices);
 
-    const parseCSVLine = (line: string): string[] => {
-        const result: string[] = [];
-        let current = '', inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-            const c = line[i];
-            if (c === '"') { if (inQuotes && line[i + 1] === '"') { current += '"'; i++; } else inQuotes = !inQuotes; }
-            else if (c === ',' && !inQuotes) { result.push(current.trim()); current = ''; }
-            else current += c;
-        }
-        result.push(current.trim());
-        return result;
-    };
-
     const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
-            const text = ev.target?.result as string;
-            const lines = text.split(/\r?\n/).filter(l => l.trim());
-            if (lines.length < 2) return;
-            const h = parseCSVLine(lines[0]);
-            const r = lines.slice(1).map(l => parseCSVLine(l));
-            setHeaders(h); setRows(r);
-            // Auto-detect columns
-            let dd = -1, da = -1, ds = -1;
-            h.forEach((col, i) => {
-                const l = col.toLowerCase();
-                if (dd < 0 && (l.includes('日付') || l.includes('date') || l.includes('取引日'))) dd = i;
-                if (da < 0 && (l.includes('入金') || l.includes('預') || l.includes('お預り') || l.includes('金額'))) da = i;
-                if (ds < 0 && (l.includes('摘要') || l.includes('内容') || l.includes('備考'))) ds = i;
-            });
-            setDateCol(dd); setAmountCol(da); setDescCol(ds);
-            setStep('configure');
+            setError(''); setMatchRows([]); setHeaders([]); setRows([]);
+            setDateCol(-1); setAmountCol(-1); setDescCol(-1); setStep('upload');
+            try {
+                const records = csvRecords(ev.target?.result as string);
+                if (records.length < 2) throw new Error('CSVにデータがありません。');
+                const [h, ...r] = records;
+                const invalid = r.findIndex(row => row.length !== h.length);
+                if (invalid >= 0) throw new Error(`${invalid + 2}行目の列数が見出しと一致しません。`);
+                const detected = detectBankColumns(h);
+                setHeaders(h); setRows(r);
+                setDateCol(detected.date); setAmountCol(detected.amount); setDescCol(detected.description);
+                setStep('configure');
+            } catch (e) {
+                setError(e instanceof Error ? e.message : 'CSVを読み込めませんでした。');
+            }
         };
+        reader.onerror = () => { setMatchRows([]); setStep('upload'); setError('CSVを読み込めませんでした。'); };
         reader.readAsText(file, 'UTF-8');
         if (e.target) e.target.value = '';
     };
@@ -66,6 +55,14 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         if (amountCol < 0) return;
         if (dateCol < 0 || dateCol === amountCol) {
             setError('入金額とは異なる日付列を選択してください。'); return;
+        }
+        if (isOutgoingBankColumn(headers[amountCol] || '')) {
+            setError('出金・残高の列は入金額に使用できません。入金額の列を選択してください。');
+            return;
+        }
+        if (amountCol === dateCol || amountCol === descCol) {
+            setError('入金額には日付・摘要と異なる列を選択してください。');
+            return;
         }
         const parsed: typeof matchRows = [];
         for (const [index, row] of rows.entries()) {
@@ -151,6 +148,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 {step === 'configure' && (
                     <div className="space-y-4">
                         <p className="text-sm text-slate-600"><span className="font-bold">{rows.length}</span>行のデータを検出しました。各カラムの役割を選択してください。</p>
+                        <p className="text-sm text-amber-800">入金額の列を確認してください。候補が複数ある場合や出金額との区別がつかない場合は、自動選択しません。</p>
                         <div className="grid grid-cols-3 gap-4">
                             {[{ label: '日付列', val: dateCol, set: setDateCol }, { label: '入金額列', val: amountCol, set: setAmountCol }, { label: '摘要列', val: descCol, set: setDescCol }].map(({ label, val, set }) => (
                                 <div key={label} className="space-y-1.5">
