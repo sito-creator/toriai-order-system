@@ -8,4 +8,10 @@ assert.ok((await db.query('select payment_date from invoices where id=2')).rows[
 await db.exec("update invoices set status='発行済' where id=2");assert.equal((await db.query('select payment_date from invoices where id=2')).rows[0].payment_date,null);
 await assert.rejects(()=>db.exec("insert into invoices(id,status) values(3,'入金済')"),/入金日/);
 await db.exec("update invoices set status='入金済' where id=1");
+await db.exec(await fs.readFile(new URL('../supabase_rollback_payment_date_20261217.sql',import.meta.url),'utf8'));
+await db.exec("update invoices set status='入金済' where id=2");
+assert.equal((await db.query('select payment_date from invoices where id=2')).rows[0].payment_date,null);
+await db.exec(sql); // forward migration restores date protection after rollback.
+await db.exec("update invoices set status='発行済' where id=2");
+await assert.rejects(()=>db.exec("update invoices set status='入金済' where id=2"),/入金日/);
 await db.close();console.log('PASS: additive payment-date SQL reapplies, preserves legacy unknown, requires date on new reconciliation, clears stale date on every unpaid status change');
