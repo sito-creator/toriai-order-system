@@ -51,7 +51,7 @@ export default async function JournalPage() {
             });
             if (inv.status === '入金済') {
                 journalEntries.push({
-                    id: `inv-pay-${inv.id}`, date: inv.issue_date || '',
+                    id: `inv-pay-${inv.id}`, date: inv.payment_date || '',
                     debit_account: '普通預金', credit_account: '売掛金', amount: inv.total_amount,
                     description: `${(inv.customers as any)?.company_name || '不明'} 入金`,
                     source_type: '入金', source_number: inv.invoice_number || '',
@@ -93,6 +93,8 @@ export default async function JournalPage() {
                 )}
             </div>
 
+            {journalEntries.some(entry => entry.source_type === '入金' && !entry.date) &&
+                <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">入金日が未記録の入金があります。請求日では代用していません。正しい入金日を確認して消込し直してください。未記録の仕訳を含むCSVは出力できません。</p>}
             <JournalTable entries={journalEntries} csvFormat={csvFormat} />
         </div>
     );

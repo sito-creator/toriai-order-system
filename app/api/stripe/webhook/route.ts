@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { syncPosPayment } from '@/utils/pos-payment';
+import { japanDate } from '@/utils/business-date';
 
 function verifyStripeSignature(payload: string, signatureHeader: string, secret: string) {
     const parts = signatureHeader.split(',').map((part) => part.split('='));
@@ -62,15 +63,24 @@ export async function POST(request: NextRequest) {
     if (event.type !== 'checkout.session.completed') return NextResponse.json({received:true});
     const invoiceId = session?.metadata?.invoice_id;
     if (!session?.id || !invoiceId) return NextResponse.json({ received: true });
+    if (session.payment_status !== 'paid') return NextResponse.json({ received: true });
+    if (!Number.isSafeInteger(event.created) || !event.created || event.created < 1 || !Number.isFinite(new Date(event.created * 1000).getTime())) {
+        return NextResponse.json({ error: '決済日時を確認できません。' }, { status: 400 });
+    }
 
     const supabase = createAdminClient();
-    const paidAt = new Date().toISOString();
-    await supabase
+    const paidAt = new Date(event.created * 1000).toISOString();
+    const { data: link, error: linkError } = await supabase
         .from('invoice_payment_links')
         .update({ status: 'paid', paid_at: paidAt, updated_at: paidAt })
         .eq('provider_payment_id', session.id)
-        .eq('provider_account_id', event.account || '');
-    await supabase.from('invoices').update({ status: '入金済' }).eq('id', invoiceId);
+        .eq('provider_account_id', event.account || '')
+        .eq('invoice_id', invoiceId).select('invoice_id, company_id').maybeSingle();
+    if (linkError || !link) return NextResponse.json({ error: '請求書との決済関連付けを確認できません。' }, { status: 409 });
+    const { error: invoiceError } = await supabase.from('invoices')
+        .update({ status: '入金済', payment_date: japanDate(new Date(paidAt)) })
+        .eq('id', invoiceId).eq('company_id', link.company_id);
+    if (invoiceError) return NextResponse.json({ error: '請求書への決済反映を再試行してください。' }, { status: 500 });
 
     return NextResponse.json({ received: true });
 }

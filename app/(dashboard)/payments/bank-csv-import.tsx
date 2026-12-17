@@ -4,6 +4,7 @@ import { useState, useRef, useTransition } from 'react';
 import { Upload, FileText, CheckCircle2, X, ArrowRight, Banknote, AlertCircle, ChevronDown } from 'lucide-react';
 import { reconcileBankRows } from './payment-actions';
 import { matchBankRows, bankSelectionError } from '@/utils/bank-matching';
+import { paymentDate } from '@/utils/payment-date';
 
 type Invoice = { id: string; invoice_number: string; total_amount: number; customer_name: string; due_date: string; };
 
@@ -63,6 +64,9 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
 
     const handleConfigure = () => {
         if (amountCol < 0) return;
+        if (dateCol < 0 || dateCol === amountCol) {
+            setError('入金額とは異なる日付列を選択してください。'); return;
+        }
         const parsed: typeof matchRows = [];
         for (const [index, row] of rows.entries()) {
             const raw = (row[amountCol] ?? '').trim();
@@ -74,8 +78,11 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 return;
             }
             if (amount <= 0) continue;
+            let date: string;
+            try { date = paymentDate(row[dateCol]); }
+            catch { setError(`データの${index + 1}行目の入金日を確認してください。年月日（例：2026-12-17）が必要です。`); return; }
             parsed.push({
-                date: dateCol >= 0 ? row[dateCol] || '' : '',
+                date,
                 amount,
                 desc: descCol >= 0 ? row[descCol] || '' : '',
                 invoiceId: '',
@@ -91,7 +98,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         startTransition(async () => {
             setError('');
             try {
-                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount})));
+                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount,date:row.date})));
                 setResults(result);setStep('done');
             }catch(e){setError(e instanceof Error?e.message:'消込対象を確認できませんでした。');}
         });
@@ -148,7 +155,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                             {[{ label: '日付列', val: dateCol, set: setDateCol }, { label: '入金額列', val: amountCol, set: setAmountCol }, { label: '摘要列', val: descCol, set: setDescCol }].map(({ label, val, set }) => (
                                 <div key={label} className="space-y-1.5">
                                     <label className="text-xs font-bold text-slate-600">{label}{label === '入金額列' && <span className="text-rose-500">*</span>}</label>
-                                    <select value={val} onChange={e => set(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500">
+                                    <select aria-label={label} value={val} onChange={e => set(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500">
                                         <option value={-1}>-- 選択 --</option>
                                         {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
                                     </select>
@@ -164,7 +171,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                             ))}</tbody></table>
                         </div>
                         <div className="flex justify-end">
-                            <button onClick={handleConfigure} disabled={amountCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
+                            <button onClick={handleConfigure} disabled={amountCol < 0 || dateCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
                                 マッチングへ <ArrowRight size={16} />
                             </button>
                         </div>
