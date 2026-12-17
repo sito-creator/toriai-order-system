@@ -3,6 +3,7 @@ import SaveForm from '@/app/components/save-form';
 import { createPurchase } from '@/app/actions/save-documents';
 import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
+import { japanDate } from '@/utils/business-date';
 import Link from 'next/link';
 import { ArrowLeft, Save, ShoppingCart } from 'lucide-react';
 import PurchaseLinesForm from './purchase-lines-form';
@@ -82,7 +83,7 @@ export default async function NewPurchasePage() {
 
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-slate-700">発注日</label>
-                            <input name="purchase_date" type="date" defaultValue={new Date().toISOString().split('T')[0]} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer" />
+                            <input name="purchase_date" type="date" defaultValue={japanDate()} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer" />
                         </div>
 
                         <div className="space-y-2">

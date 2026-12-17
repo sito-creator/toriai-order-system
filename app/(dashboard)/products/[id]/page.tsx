@@ -73,6 +73,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-slate-700">単位</label>
                             <select name="unit" defaultValue={product.unit || '個'} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer">
+                                {product.unit && !['台','個','式','本','月'].includes(product.unit) && <option value={product.unit}>{product.unit}</option>}
                                 <option value="台">台</option>
                                 <option value="個">個</option>
                                 <option value="式">式</option>
