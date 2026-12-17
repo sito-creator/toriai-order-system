@@ -4,6 +4,7 @@ import { useState, useRef, useTransition } from 'react';
 import { Upload, FileText, CheckCircle2, X, ArrowRight, Banknote, AlertCircle, ChevronDown } from 'lucide-react';
 import { reconcileBankRows } from './payment-actions';
 import { matchBankRows, bankSelectionError } from '@/utils/bank-matching';
+import { paymentDate } from '@/utils/payment-date';
 import { detectBankColumns, isOutgoingBankColumn } from '@/utils/bank-columns';
 import { csvRecords } from '@/utils/product-csv';
 
@@ -52,6 +53,9 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
 
     const handleConfigure = () => {
         if (amountCol < 0) return;
+        if (dateCol < 0 || dateCol === amountCol) {
+            setError('入金額とは異なる日付列を選択してください。'); return;
+        }
         if (isOutgoingBankColumn(headers[amountCol] || '')) {
             setError('出金・残高の列は入金額に使用できません。入金額の列を選択してください。');
             return;
@@ -71,8 +75,11 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 return;
             }
             if (amount <= 0) continue;
+            let date: string;
+            try { date = paymentDate(row[dateCol]); }
+            catch { setError(`データの${index + 1}行目の入金日を確認してください。年月日（例：2026-12-17）が必要です。`); return; }
             parsed.push({
-                date: dateCol >= 0 ? row[dateCol] || '' : '',
+                date,
                 amount,
                 desc: descCol >= 0 ? row[descCol] || '' : '',
                 invoiceId: '',
@@ -88,7 +95,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         startTransition(async () => {
             setError('');
             try {
-                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount})));
+                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount,date:row.date})));
                 setResults(result);setStep('done');
             }catch(e){setError(e instanceof Error?e.message:'消込対象を確認できませんでした。');}
         });
@@ -162,7 +169,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                             ))}</tbody></table>
                         </div>
                         <div className="flex justify-end">
-                            <button onClick={handleConfigure} disabled={amountCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
+                            <button onClick={handleConfigure} disabled={amountCol < 0 || dateCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
                                 マッチングへ <ArrowRight size={16} />
                             </button>
                         </div>
