@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { Save, ArrowLeft, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import DeleteMasterButton from '@/app/components/delete-master-button';
+import SaveForm from '@/app/components/save-form';
+import { updateCustomerDetails } from '@/app/actions/customer-edit';
 import { CUSTOMER_CLOSING_DAYS, CUSTOMER_PAYMENT_TERMS, masterTermOptions } from '@/utils/master-term-options';
 
 export const dynamic = 'force-dynamic';
@@ -27,32 +29,6 @@ export default async function EditCustomerPage({
 
     if (error || !customer) {
         notFound();
-    }
-
-    async function updateCustomer(formData: FormData) {
-        'use server';
-        const supabase = await createClient();
-        const { error } = await supabase
-            .from('customers')
-            .update({
-                company_name: formData.get('company_name'),
-                department: formData.get('department') || null,
-                contact_name: formData.get('contact_name') || null,
-                email: formData.get('email') || null,
-                phone: formData.get('phone') || null,
-                closing_day: formData.get('closing_day') || null,
-                payment_terms: formData.get('payment_terms') || null,
-            })
-            .eq('id', id);
-
-        if (error) {
-            redirect(`/customers/${id}/edit?error=${encodeURIComponent(error.message)}`);
-            return;
-        }
-
-        revalidatePath('/customers');
-        revalidatePath(`/customers/${id}`);
-        redirect(`/customers/${id}/edit?success=1`);
     }
 
     async function deleteCustomer(formData: FormData) {
@@ -97,7 +73,7 @@ export default async function EditCustomerPage({
             )}
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <form action={updateCustomer} className="p-6 space-y-6">
+                <SaveForm key={customer.edit_version} action={updateCustomerDetails.bind(null, id, customer.edit_version)} successPath={`/customers/${id}/edit?success=1`} className="p-6 space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2 md:col-span-2">
                             <label className="text-sm font-bold text-slate-700">会社名・屋号 <span className="text-rose-500">*</span></label>
@@ -144,7 +120,7 @@ export default async function EditCustomerPage({
                             <span>変更を保存</span>
                         </button>
                     </div>
-                </form>
+                </SaveForm>
             </div>
         </div>
     );

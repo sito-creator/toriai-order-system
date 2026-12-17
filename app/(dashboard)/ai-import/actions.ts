@@ -1,12 +1,18 @@
 'use server'
 
-import { createClient } from '@/utils/supabase/server'
+import { createClient } from '@/utils/supabase/server';
+import { getCurrentCompanyId } from '@/utils/auth';
+import { parsedOrder, validOrderDate } from '@/utils/ai-order-review';
+import { documentNumber } from '@/utils/document-number';
+import { revalidatePath } from 'next/cache';
 
 export async function parseOrderDocument(formData: FormData) {
+    await getCurrentCompanyId();
     const fileBase64 = formData.get('fileBase64') as string | null;
     const fileMimeType = formData.get('fileMimeType') as string | null;
     const text = formData.get('text') as string | null;
 
+    if (!text?.trim() && !(fileBase64 && fileMimeType)) throw new Error('本文または発注書を指定してください。');
     if (!process.env.GEMINI_API_KEY) {
         throw new Error('GEMINI_API_KEYが設定されていません。.env.localを確認してNext.jsを再起動してください。');
     }
@@ -64,8 +70,7 @@ Markdownブロック（\`\`\`json など）や説明文は一切含めず、純�
     });
 
     if (!response.ok) {
-        const errorData = await response.text();
-        console.error('Gemini API Error:', errorData);
+        console.error('AI request failed', {status: response.status});
         throw new Error('AIの解析中に通信エラーが発生しました。GeminiのAPIキー等が正しいか確認してください。');
     }
 
@@ -77,55 +82,30 @@ Markdownブロック（\`\`\`json など）や説明文は一切含めず、純�
     const resultText = json.candidates[0].content.parts[0].text;
 
     try {
-        return JSON.parse(resultText);
+        return parsedOrder(JSON.parse(resultText));
     } catch (e) {
-        console.error("JSON Parse Error on result: ", resultText);
+        console.error('AI response format validation failed');
         throw new Error("AIが不正な形式で回答しました。再度お試しください。");
     }
 }
 
-export async function registerParsedOrderToDB(parseResult: any) {
-    const supabase = await createClient();
-
-    // 取引先名の一部が一致する顧客を Supabase から検索してIDを紐付ける
-    let customer_id = null;
-    if (parseResult.customer_name) {
-        // 例: 「株式会社デモ商事」から「株式会社」等のノイズを消して、「デモ商事」で部分一致検索する高度なマッチング
-        const searchWord = parseResult.customer_name.replace(/(株式会社|有限会社|合同会社)/g, '').trim();
-        const { data: customers } = await supabase
-            .from('customers')
-            .select('id, company_name')
-            .ilike('company_name', `%${searchWord}%`)
-            .limit(1);
-
-        if (customers && customers.length > 0) {
-            customer_id = customers[0].id;
-        }
-    }
-
-    // ランダムなERP標準フォーマットの受注番号を発行
-    const orderNumber = `ORD-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`;
-
-    // Supabaseにインサート
-    const { data: order, error: orderError } = await supabase
-        .from('orders')
-        .insert([{
-            order_number: orderNumber,
-            customer_id: customer_id, // 見つからなかった場合は null (未確定顧客) となる
-            order_date: parseResult.order_date,
-            delivery_date: parseResult.delivery_date,
-            status: '確認待ち', // AI解析直後は必ず、人間の目で確認するため安全考慮で「確認待ち」バッジにする
-            source_type: 'AI自動解析',
-            ai_confidence: parseResult.confidence,
-            total_amount: parseResult.total_amount
-        }])
-        .select()
-        .single();
-
-    if (orderError) {
-        console.error("Order Insert Error", orderError);
-        throw new Error('データベースへの登録に失敗しました: ' + orderError.message);
-    }
-
-    return { success: true, orderId: order.id, customerFound: !!customer_id };
+export async function registerParsedOrderToDB(form: FormData): Promise<{id?:string;error?:string}> {
+    try {
+        await getCurrentCompanyId();
+        if (!(form instanceof FormData) || form.get('review_confirmed') !== 'on') return {error:'顧客・明細・税率・合計を確認してください。'};
+        const customerId = String(form.get('customer_id') || '');
+        const date = String(form.get('order_date') || '');
+        const delivery = String(form.get('delivery_date') || '');
+        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(customerId) || !validOrderDate(date) || (delivery && !validOrderDate(delivery))) return {error:'登録先の顧客と日付を確認してください。'};
+        const lines = JSON.parse(String(form.get('lines') || '[]'));
+        if (!Array.isArray(lines) || !lines.length || lines.length > 200 || lines.some(line => !line || !String(line.product_name||'').trim() || !Number.isFinite(Number(line.quantity)) || Number(line.quantity)<=0 || !Number.isFinite(Number(line.unit_price)) || Number(line.unit_price)<0 || ![0,8,10].includes(Number(line.tax_rate)))) return {error:'明細の数量・単価・税率を確認してください。'};
+        const db = await createClient();
+        const {data,error} = await db.rpc('save_ai_order_with_lines',{
+            p_header:{order_number:documentNumber('ORD'),customer_id:customerId,order_date:date,delivery_date:delivery||null,ai_confidence:form.get('ai_confidence')||null},
+            p_lines:lines,
+        });
+        if (error || !data) return {error:'受注を保存できませんでした。入力内容は保持されています。顧客・商品・接続状態を確認してください。'};
+        for (const path of ['/orders','/dashboard',`/orders/${data}`]) revalidatePath(path);
+        return {id:data};
+    } catch { return {error:'受注を保存できませんでした。ログイン状態と入力内容を確認してください。'}; }
 }
