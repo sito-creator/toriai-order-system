@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { getCurrentCompanyId } from '@/utils/auth';
 
 // One browser request instead of seven queued Server Action round-trips.
 // The company comes from the authenticated profile, never a caller argument.
@@ -280,13 +281,19 @@ export async function getTaxRates(companyId: string) {
 }
 
 export async function saveTaxRate(companyId: string, taxRate: any) {
+    await saveDefaultSetting('tax', companyId, taxRate);
+}
+
+async function saveDefaultSetting(kind: 'tax'|'bank', requestedCompany: string, values: any) {
+    const companyId=await getCurrentCompanyId();
+    if (requestedCompany !== companyId) throw new Error('所属会社を確認できません。再読み込みしてください。');
+    const keys=kind==='tax'?['id','name','rate','is_default']:['id','bank_name','branch_name','account_type','account_number','account_name','is_default'];
+    if (!values || typeof values !== 'object') throw new Error('設定内容を確認してください。');
+    const payload=Object.fromEntries(keys.filter(key=>values[key]!==undefined).map(key=>[key,values[key]]));
     const supabase = await createClient();
-    if (taxRate.is_default) {
-        // 同じ会社の既存のデフォルトをfalseにする
-        await supabase.from('tax_rates').update({ is_default: false }).eq('company_id', companyId);
-    }
-    const { error } = await supabase.from('tax_rates').upsert({ company_id: companyId, ...taxRate });
-    if (error) throw new Error(error.message);
+    const { data, error }=await supabase.rpc('save_default_setting',{p_kind:kind,p_values:payload});
+    if (error || !data) throw new Error('設定の保存結果を確認できませんでした。再保存する前に設定を再読み込みし、入力内容と権限を確認してください。');
+    revalidatePath('/settings');
 }
 
 export async function deleteTaxRate(id: string) {
@@ -308,12 +315,7 @@ export async function getBankAccounts(companyId: string) {
 }
 
 export async function saveBankAccount(companyId: string, account: any) {
-    const supabase = await createClient();
-    if (account.is_default) {
-        await supabase.from('bank_accounts').update({ is_default: false }).eq('company_id', companyId);
-    }
-    const { error } = await supabase.from('bank_accounts').upsert({ company_id: companyId, ...account });
-    if (error) throw new Error(error.message);
+    await saveDefaultSetting('bank',companyId,account);
 }
 
 export async function deleteBankAccount(id: string) {

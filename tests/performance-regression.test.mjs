@@ -28,7 +28,7 @@ const settingsDb={auth:{getUser:async()=>({data:{user:authenticated?{id:'user'}:
     details.push(table);if(details.length===6)finish();
     return detailBarrier.then(()=>({data:table==='companies'?{staff_invite_code:'demo'}:table==='company_settings'?{theme_color:'#4f46e5'}:[],error:null})).then(resolve,reject);
 }};return q;}};
-const settings=await loadModule('app/actions/settings.ts',{'@/utils/supabase/server':{createClient:async()=>settingsDb},'next/cache':{revalidatePath(){}}});
+const settings=await loadModule('app/actions/settings.ts',{'@/utils/supabase/server':{createClient:async()=>settingsDb},'@/utils/auth':{getCurrentCompanyId:async()=> 'own'},'next/cache':{revalidatePath(){}}});
 const result=await settings.getSettingsPageData();assert.equal(details.length,6);assert.equal(result.codes.staffInviteCode,'demo');
 assert.ok(scope.every(([table,key,value])=>table==='profiles'&&key==='id'?value==='user':value==='own'));
 authenticated=false;await assert.rejects(settings.getSettingsPageData(),/認証/);
