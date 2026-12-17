@@ -59,6 +59,8 @@ end $$;
 revoke all on function public.update_customer_if_current(uuid,bigint,jsonb) from public, anon;
 grant execute on function public.update_customer_if_current(uuid,bigint,jsonb) to authenticated;
 
+-- Some development databases predate the AI confidence field.
+alter table public.orders add column if not exists ai_confidence numeric;
 create or replace function public.save_ai_order_with_lines(p_header jsonb, p_lines jsonb)
 returns uuid language plpgsql security invoker set search_path = '' as $$
 declare result uuid; company uuid := public.get_my_company_id(); confidence numeric;

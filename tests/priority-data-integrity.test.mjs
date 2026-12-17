@@ -11,7 +11,7 @@ create table customers(id uuid primary key,company_id uuid,company_name text,dep
 create table products(id uuid primary key,company_id uuid);
 insert into customers(id,company_id,company_name) values('${customer}','${own}','架空顧客'),('${other}','${other}','他社');
 insert into products values('${product}','${own}'),('${other}','${other}');
-create table orders(id uuid primary key default gen_random_uuid(),company_id uuid,order_number text,customer_id uuid references customers(id),order_date date,delivery_date date,status text,source_type text,total_amount numeric,pos_sale_id uuid,ai_confidence numeric);
+create table orders(id uuid primary key default gen_random_uuid(),company_id uuid,order_number text,customer_id uuid references customers(id),order_date date,delivery_date date,status text,source_type text,total_amount numeric,pos_sale_id uuid);
 create table order_lines(id uuid primary key default gen_random_uuid(),company_id uuid,order_id uuid references orders(id),line_no integer,product_id uuid references products(id),quantity numeric,unit_price numeric,amount numeric,tax_rate numeric,tax_amount numeric,item_name text);
 create function fail_header_delete() returns trigger language plpgsql as $$begin if old.order_number='FAIL-DELETE' then raise exception 'forced header failure';end if;return old;end$$;
 create trigger fail_header_delete before delete on orders for each row execute function fail_header_delete();
