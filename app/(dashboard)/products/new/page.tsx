@@ -72,7 +72,7 @@ export default function NewProductPage() {
                         </Link>
                         <button type="submit" className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-sm shadow-indigo-200 hover:-translate-y-0.5">
                             <Save size={18} />
-                            <span>本番データベースに登録</span>
+                            <span>商品を登録</span>
                         </button>
                     </div>
                 </ProductForm>
