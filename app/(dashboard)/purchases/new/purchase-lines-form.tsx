@@ -3,6 +3,7 @@
 import { useState, useRef, useContext, useEffect } from 'react';
 import {PurchaseSupplierContext} from '@/app/components/purchase-supplier';
 import { Plus, Trash2, Package } from 'lucide-react';
+import { belowMinimum } from '@/utils/approved-business-rules';
 
 type SupplierProduct = {
     id: string;
@@ -13,6 +14,7 @@ type SupplierProduct = {
     unit: string | null;
     supplier_id: string | null;
     supplier_name?: string;
+    min_order_qty?: number | null;
 };
 
 type Line = {
@@ -164,6 +166,9 @@ export default function PurchaseLinesForm({
                                             onChange={(e) => updateLine(i, 'quantity', Number(e.target.value))}
                                             className="w-full bg-white border border-slate-200 rounded-lg py-2 px-2.5 text-sm font-bold font-mono outline-none focus:border-indigo-500 focus:ring-2"
                                         />
+                                        {belowMinimum(line.quantity, supplierProducts.find(sp => sp.id === line.supplier_product_id)?.min_order_qty) && (
+                                            <p role="status" className="text-xs font-bold text-amber-800">最小発注数（{supplierProducts.find(sp => sp.id === line.supplier_product_id)?.min_order_qty}）未満です。例外としてこの数量で登録できます。</p>
+                                        )}
                                     </div>
                                     <div className="space-y-1">
                                         <label className="text-xs font-bold text-slate-500">単位</label>

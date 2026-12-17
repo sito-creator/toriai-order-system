@@ -7,10 +7,13 @@ import {
     ChevronRight, BarChart3, FileText
 } from 'lucide-react';
 import Link from 'next/link';
+import { orderAggregationDate, type OrderDateBasis } from '@/utils/approved-business-rules';
 
 type Order = {
     id: string;
     created_at: string;
+    order_date?: string | null;
+    delivery_date?: string | null;
     total_amount: number;
     status: string;
     order_number: string | null;
@@ -43,7 +46,8 @@ interface Props {
 }
 
 // ヘルパー: 日付を年月キーに変換
-function toYM(dateStr: string) {
+function toYM(dateStr: string | null) {
+    if (!dateStr) return '';
     const d = new Date(dateStr);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -59,6 +63,9 @@ function toYear(dateStr: string) {
 }
 
 export default function DashboardClient({ orders, purchases, invoices, customerCount, productCount }: Props) {
+    const [dateBasis, setDateBasis] = useState<OrderDateBasis>('order_date');
+    const datedOrders = useMemo(() => orders.map(order => ({ ...order, aggregation_date: orderAggregationDate(order, dateBasis) })), [orders, dateBasis]);
+    const undatedCount = datedOrders.filter(order => !order.aggregation_date).length;
     const [viewMode, setViewMode] = useState<ViewMode>('month');
     const [selectedDate, setSelectedDate] = useState(() => {
         const now = new Date();
@@ -78,8 +85,9 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
 
     // 期間内のデータフィルタリング
     const filterByPeriod = useMemo(() => {
-        const isInPeriod = (dateStr: string) => {
+        const isInPeriod = (dateStr: string | null) => {
             if (viewMode === 'all') return true;
+            if (!dateStr) return false;
             const d = new Date(dateStr);
             const y = d.getFullYear();
             const m = d.getMonth() + 1;
@@ -92,15 +100,16 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
             return y === selectedDate.year && m === selectedDate.month;
         };
         return {
-            orders: orders.filter(o => isInPeriod(o.created_at)),
+            orders: datedOrders.filter(o => isInPeriod(o.aggregation_date)),
             purchases: purchases.filter(p => isInPeriod(p.created_at)),
             invoices: invoices.filter(i => isInPeriod(i.created_at)),
         };
-    }, [orders, purchases, invoices, viewMode, selectedDate]);
+    }, [datedOrders, purchases, invoices, viewMode, selectedDate]);
 
     // 前期間のデータ
     const prevPeriodData = useMemo(() => {
-        const isInPrevPeriod = (dateStr: string) => {
+        const isInPrevPeriod = (dateStr: string | null) => {
+            if (!dateStr) return false;
             const d = new Date(dateStr);
             const y = d.getFullYear();
             const m = d.getMonth() + 1;
@@ -118,10 +127,10 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
             return y === selectedDate.year && m === selectedDate.month - 1;
         };
         return {
-            orders: orders.filter(o => isInPrevPeriod(o.created_at)),
+            orders: datedOrders.filter(o => isInPrevPeriod(o.aggregation_date)),
             purchases: purchases.filter(p => isInPrevPeriod(p.created_at)),
         };
-    }, [orders, purchases, viewMode, selectedDate]);
+    }, [datedOrders, purchases, viewMode, selectedDate]);
 
     // KPI計算
     const totalSales = filterByPeriod.orders.reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
@@ -147,17 +156,17 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
             const d = new Date(selectedDate.year, selectedDate.month - 1 - i, 1);
             const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
             const label = `${d.getMonth() + 1}月`;
-            const sales = orders
-                .filter(o => toYM(o.created_at) === key)
+            const sales = datedOrders
+                .filter(o => toYM(o.aggregation_date) === key)
                 .reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
             const expenses = purchases
                 .filter(p => toYM(p.created_at) === key)
                 .reduce((s, p) => s + (Number(p.total_amount) || 0), 0);
-            const count = orders.filter(o => toYM(o.created_at) === key).length;
+            const count = datedOrders.filter(o => toYM(o.aggregation_date) === key).length;
             months.push({ key, label, sales, expenses, orders: count });
         }
         return months;
-    }, [orders, purchases, selectedDate]);
+    }, [datedOrders, purchases, selectedDate]);
 
     const maxTrendValue = Math.max(...monthlyTrend.map(m => Math.max(m.sales, m.expenses)), 1);
 
@@ -185,7 +194,7 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
     };
 
     // 最近の受注（選択期間内の最新5件）
-    const recentOrders = filterByPeriod.orders.slice(0, 5);
+    const recentOrders = [...filterByPeriod.orders].sort((a,b) => (b.aggregation_date || '').localeCompare(a.aggregation_date || '')).slice(0, 5);
 
     // ステータス別集計
     const statusBreakdown = useMemo(() => {
@@ -209,6 +218,13 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">ダッシュボード</h1>
                     <p className="text-slate-500 mt-1">売上・経費・受注状況の分析</p>
+                    <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">受注の集計基準
+                        <select aria-label="受注の集計基準" value={dateBasis} onChange={event => setDateBasis(event.target.value as OrderDateBasis)} className="rounded-lg border border-slate-200 p-2 bg-white">
+                            <option value="order_date">受注日</option><option value="created_at">登録日（日本時間）</option><option value="delivery_date">納品日</option>
+                        </select>
+                    </label>
+                    <p className="mt-1 text-xs text-slate-500">売上・受注件数・受注一覧に適用します。経費・請求の集計は登録日基準です。</p>
+                    {undatedCount > 0 && <p role="status" className="mt-1 text-xs text-amber-800">選択した日付が未記録の受注が{undatedCount}件あります。期間別集計から除外し、全期間には含めています。</p>}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     {/* View Mode Toggle */}
@@ -530,7 +546,7 @@ export default function DashboardClient({ orders, purchases, invoices, customerC
                                         <td className="py-3.5 px-5 font-semibold text-slate-900">{(row.customers as any)?.company_name || '未紐付け'}</td>
                                         <td className="py-3.5 px-5 text-right font-bold">¥{(row.total_amount || 0).toLocaleString()}</td>
                                         <td className="py-3.5 px-5 text-xs text-slate-500">
-                                            {new Date(row.created_at).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' })}
+                                            {row.aggregation_date ? new Date(row.aggregation_date).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' }) : '日付未記録'}
                                         </td>
                                         <td className="py-3.5 px-5">
                                             {row.source_type ? (

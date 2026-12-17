@@ -6,6 +6,7 @@ import { getCurrentCompanyId } from '@/utils/auth';
 import Link from 'next/link';
 import { ArrowLeft, Save, ShoppingCart } from 'lucide-react';
 import PurchaseLinesForm from './purchase-lines-form';
+import { documentNumber } from '@/utils/document-number';
 
 export default async function NewPurchasePage() {
     const supabase = await createClient();
@@ -31,16 +32,13 @@ export default async function NewPurchasePage() {
         purchase_price: sp.purchase_price ?? null,
         tax_rate: sp.tax_rate ?? null,
         unit: sp.unit || null,
+        min_order_qty: sp.min_order_qty ?? null,
         supplier_id: sp.supplier_id || null,
         supplier_name: sp.suppliers?.company_name || '',
     }));
 
     // 発注番号を自動生成
-    const year = new Date().getFullYear();
-    const { count } = await supabase
-        .from('purchases')
-        .select('*', { count: 'exact', head: true });
-    const purchaseNumber = `PUR-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+    const purchaseNumber = documentNumber('PUR');
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -64,7 +62,8 @@ export default async function NewPurchasePage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-slate-700">発注番号</label>
-                            <input name="purchase_number" type="text" defaultValue={purchaseNumber} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 font-mono font-bold transition-all" />
+                            <input name="purchase_number" type="text" required defaultValue={purchaseNumber} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 font-mono font-bold transition-all" />
+                            <p className="text-xs text-slate-500">同じ仕入先内で発注番号は重複できません。仕入先未指定の場合も重複はできません。</p>
                         </div>
 
                         <div className="space-y-2">
