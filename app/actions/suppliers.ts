@@ -17,7 +17,7 @@ export async function createSupplier(form:FormData):Promise<{id?:string;error?:s
         return {id:data.id};
     }catch{return {error:'ログイン状態と入力内容をご確認ください。仕入先は保存できませんでした。'};}
 }
-export async function createSupplierProduct(form:FormData):Promise<{id?:string;error?:string}> {
+async function saveSupplierProduct(form:FormData,id?:string):Promise<{id?:string;error?:string}> {
     try {
         const companyId=await getCurrentCompanyId();
         const supabase=await createClient();
@@ -39,9 +39,14 @@ export async function createSupplierProduct(form:FormData):Promise<{id?:string;e
         const lead=leadRaw==null||leadRaw===''?null:Number(leadRaw);
         if(!name)return {error:'仕入先商品名を入力するか、自社商品を選択してください。'};
         if(form.get('purchase_price')==null||form.get('purchase_price')===''||!Number.isFinite(price)||price<0||!Number.isInteger(min)||min<1||lead!==null&&(!Number.isInteger(lead)||lead<0))return {error:'仕入単価・最小発注数・リードタイムをご確認ください。'};
-        const {data,error}=await supabase.from('supplier_products').insert({company_id:companyId,supplier_id:supplierId,product_id:productId||null,product_name:name,supplier_product_name:name,supplier_product_code:String(form.get('supplier_product_code')||'').trim()||null,purchase_price:price,price,min_order_qty:min,lead_time_days:lead,unit:product?.unit||null}).select('id').maybeSingle();
+        const fields={supplier_id:supplierId,product_id:productId||null,product_name:name,supplier_product_name:name,supplier_product_code:String(form.get('supplier_product_code')||'').trim()||null,purchase_price:price,price,min_order_qty:min,lead_time_days:lead};
+        const query=id ? supabase.from('supplier_products').update(fields).eq('id',id).eq('company_id',companyId)
+            : supabase.from('supplier_products').insert({company_id:companyId,...fields,unit:product?.unit||null});
+        const {data,error}=await query.select('id').maybeSingle();
         if(error||!data?.id){console.error('Supplier product save failed',{code:error?.code});return {error:'仕入先商品を保存できませんでした。入力内容は保持されています。'};}
         revalidatePath('/supplier-products');revalidatePath('/purchases/new');
         return {id:data.id};
     }catch{return {error:'ログイン状態と入力内容をご確認ください。仕入先商品は保存できませんでした。'};}
 }
+export async function createSupplierProduct(form:FormData){return saveSupplierProduct(form);}
+export async function updateSupplierProduct(id:string,form:FormData){return saveSupplierProduct(form,id);}

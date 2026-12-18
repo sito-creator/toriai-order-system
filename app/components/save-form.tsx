@@ -2,19 +2,21 @@
 import {useState,useTransition} from 'react';
 import type {ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
-export default function SaveForm({action,successPath,children,className}: {action:(form:FormData)=>Promise<{id?:string;error?:string;cancelled?:boolean}>;successPath:string;children:ReactNode;className?:string}) {
+export default function SaveForm({action,successPath,children,className,resetOnSuccess=false}: {action:(form:FormData)=>Promise<{id?:string;error?:string;cancelled?:boolean}>;successPath:string;children:ReactNode;className?:string;resetOnSuccess?:boolean}) {
     const [error,setError]=useState('');
     const [pending,startTransition]=useTransition();
     const router=useRouter();
     return <form className={className} onSubmit={event=>{
         event.preventDefault();
-        const form=new FormData(event.currentTarget);
+        const element=event.currentTarget;
+        const form=new FormData(element);
         startTransition(async()=>{
         setError('');
         try {
             const result=await action(form);
             if(result.cancelled)return;
             if(result.error || !result.id){setError(result.error || '保存できませんでした。入力内容をご確認ください。');return;}
+            if(resetOnSuccess)element.reset();
             router.push(successPath);router.refresh();
         } catch {setError('保存できませんでした。入力内容は保持されています。再度お試しください。');}
     });}}>

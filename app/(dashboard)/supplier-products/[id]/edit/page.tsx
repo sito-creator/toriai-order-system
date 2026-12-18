@@ -3,6 +3,8 @@ import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { Save, ArrowLeft, Trash2, AlertCircle, Package } from 'lucide-react';
 import Link from 'next/link';
+import SaveForm from '@/app/components/save-form';
+import { updateSupplierProduct as saveSupplierProduct } from '@/app/actions/suppliers';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,35 +39,6 @@ export default async function EditSupplierProductPage({
         .from('products')
         .select('id, product_name, product_code')
         .order('product_name');
-
-    async function updateSupplierProduct(formData: FormData) {
-        'use server';
-        const supabase = await createClient();
-
-        const supplierProductName = (formData.get('supplier_product_name') as string) || '';
-
-        const { error } = await supabase
-            .from('supplier_products')
-            .update({
-                supplier_id: formData.get('supplier_id'),
-                product_id: formData.get('product_id') || null,
-                product_name: supplierProductName || '名称未設定',
-                supplier_product_name: supplierProductName || null,
-                supplier_product_code: formData.get('supplier_product_code') || null,
-                purchase_price: Number(formData.get('purchase_price')) || 0,
-                min_order_qty: Number(formData.get('min_order_qty')) || 1,
-                lead_time_days: formData.get('lead_time_days') === '' || formData.get('lead_time_days') == null ? null : Number(formData.get('lead_time_days')),
-            })
-            .eq('id', id);
-
-        if (error) {
-            redirect(`/supplier-products/${id}/edit?error=${encodeURIComponent(error.message)}`);
-            return;
-        }
-
-        revalidatePath('/supplier-products');
-        redirect(`/supplier-products/${id}/edit?success=1`);
-    }
 
     async function deleteSupplierProduct() {
         'use server';
@@ -114,7 +87,7 @@ export default async function EditSupplierProductPage({
             )}
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <form action={updateSupplierProduct} className="p-6 space-y-6">
+                <SaveForm resetOnSuccess action={saveSupplierProduct.bind(null,id)} successPath={`/supplier-products/${id}/edit?success=1`} className="p-6 space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* 仕入先 */}
                         <div className="space-y-2 md:col-span-2">
@@ -184,7 +157,7 @@ export default async function EditSupplierProductPage({
                             <span>変更を保存</span>
                         </button>
                     </div>
-                </form>
+                </SaveForm>
             </div>
         </div>
     );

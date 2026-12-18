@@ -1,5 +1,6 @@
 // CSV records may contain quoted commas, escaped quotes, and embedded newlines.
-export function csvRecords(text:string):string[][] {
+export function csvRecords(text:string,delimiter= ','):string[][] {
+    if(![',','\t'].includes(delimiter))throw new Error('CSVの区切り文字をご確認ください。');
     const rows:string[][]=[]; let row:string[]=[],cell='',quoted=false,closed=false;
     const pushCell=()=>{row.push(cell);cell='';closed=false;};
     const pushRow=()=>{pushCell();if(row.some(v=>v.trim()))rows.push(row);row=[];};
@@ -8,7 +9,7 @@ export function csvRecords(text:string):string[][] {
         const c=text[i];
         if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}else cell+=c;continue;}
         if(c==='"'){if(cell||closed)throw new Error('CSVの引用符の位置をご確認ください。');quoted=true;}
-        else if(c===',')pushCell();
+        else if(c===delimiter)pushCell();
         else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;pushRow();}
         else if(closed){if(!/\s/.test(c))throw new Error('CSVの引用符の後に不正な文字があります。');}
         else cell+=c;
