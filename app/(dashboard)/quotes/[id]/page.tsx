@@ -21,7 +21,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         .from('quotes')
         .select(`
             *,
-            customers ( company_name, contact_name, email, phone )
+            customers ( * )
         `)
         .eq('id', id)
         .single();
@@ -88,7 +88,9 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
     }
 
     const lines = linesData || [];
-    const customer = quote.customers as any;
+    const draft = !quote.status || quote.status === '下書き';
+    const missingSnapshot = !draft && !quote.customer_snapshot;
+    const customer = quote.customer_snapshot || (draft ? (Array.isArray(quote.customers) ? quote.customers[0] : quote.customers) : null);
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -106,8 +108,10 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
                     statuses={QUOTE_STATUSES}
                     type="quote"
                 />
-                <PrintButton />
+                {!!quote.customer_snapshot && <PrintButton />}
             </div>
+            {missingSnapshot && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">この旧見積書には発行時の顧客情報が記録されていません。現在の顧客情報では代用していません。元の発行書類を確認してください。</p>}
+            {draft && !quote.customer_snapshot && <p className="text-sm text-slate-500 print:hidden">この旧下書きには宛先の保存情報がありません。現在の顧客情報を表示しています。送付済・承認済へ変更すると宛先が固定され、PDF出力できます。</p>}
 
             {/* Printable Quote */}
             <div id="quote-print-area" className="bg-white border border-slate-200 rounded-2xl shadow-sm p-8 print:shadow-none print:border-none print:p-0 print:rounded-none">
@@ -120,8 +124,11 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
                     {/* To */}
                     <div>
                         <div className="border-b-2 border-slate-900 pb-2 mb-3">
-                            <p className="text-xl font-bold text-slate-900">{customer?.company_name || '名称未設定'} 御中</p>
+                            <p className="text-xl font-bold text-slate-900">{customer?.company_name || (missingSnapshot ? '発行時の宛先未記録' : '名称未設定')} 御中</p>
                         </div>
+                        {customer?.postal_code && <p className="text-sm text-slate-600">〒{customer.postal_code}</p>}
+                        {customer?.address && <p className="text-sm text-slate-600 whitespace-pre-wrap">{customer.address}</p>}
+                        {customer?.department && <p className="text-sm text-slate-600">{customer.department}</p>}
                         {customer?.contact_name && <p className="text-sm text-slate-600">{customer.contact_name} 様</p>}
                         {customer?.email && <p className="text-sm text-slate-500 mt-1">{customer.email}</p>}
                         {customer?.phone && <p className="text-sm text-slate-500 mt-0.5">{customer.phone}</p>}

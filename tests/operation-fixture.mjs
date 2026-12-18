@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';import vm from 'node:vm';import ts from 'typescript';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';
+import {documentNumber} from '../utils/document-number.ts';
 const root=fileURLToPath(new URL('../',import.meta.url)),req=createRequire(root+'package.json');
 export async function loadModule(file,custom={},globals={}){
+ custom={'@/utils/document-number':{documentNumber},...custom};
  const context=vm.createContext({console:{error(){}},process:{env:{}},FormData,File,Blob,Number,JSON,Array,String,Object,Map,Set,Date,Math,URL,URLSearchParams,Response,Request,...globals});
  const src=await fs.readFile(root+file,'utf8');const mod=new vm.SourceTextModule(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{context});
  await mod.link(name=>{let d=custom[name];if(!d){if(['react/jsx-runtime','lucide-react'].includes(name))d=req(name);else if(name==='next/link')d={default:()=>null};else if(name==='./print-button'||name.endsWith('/status-changer')||name.endsWith('/delete-master-button')||name.includes('payment-link-panel'))d={default:()=>null};else throw Error('Missing mock '+name)}return new vm.SyntheticModule(Object.keys(d),function(){for(const[k,v]of Object.entries(d))this.setExport(k,v)},{context})});await mod.evaluate();return mod.namespace;

@@ -23,7 +23,7 @@ export default async function DashboardPage() {
         { count: customerCount }, { count: productCount }] = await Promise.all([
         supabase
         .from('orders')
-        .select('id, created_at, total_amount, status, order_number, source_type, customer_id, customers ( company_name )')
+        .select('id, created_at, order_date, delivery_date, total_amount, status, order_number, source_type, customer_id, customers ( company_name )')
         .eq('company_id', companyId)
         .order('created_at', { ascending: false }),
 

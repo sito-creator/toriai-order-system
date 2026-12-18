@@ -3,6 +3,7 @@ import {createClient} from '@/utils/supabase/server';
 import {getCurrentCompanyId} from '@/utils/auth';
 import {documentNumber} from '@/utils/document-number';
 import {revalidatePath} from 'next/cache';
+import {invoiceDateError} from '@/utils/approved-business-rules';
 async function save(kind:'quote'|'invoice'|'purchase',form:FormData):Promise<{id?:string;error?:string}> {
     try {
         await getCurrentCompanyId();
@@ -14,6 +15,11 @@ async function save(kind:'quote'|'invoice'|'purchase',form:FormData):Promise<{id
         }
         if(kind!=='purchase' && !form.get('customer_id')) return {error:'顧客を選択してください。'};
         if(kind==='invoice' && (!form.get('issue_date')||!form.get('due_date'))) return {error:'請求日と支払期日を入力してください。'};
+        if(kind==='invoice') {
+            const dateError=invoiceDateError(form.get('issue_date'),form.get('due_date'));
+            if(dateError)return {error:dateError};
+        }
+        if(kind==='purchase' && !String(form.get('purchase_number')||'').trim())return {error:'発注番号を入力してください。'};
         const supabase=await createClient();
         const header=Object.fromEntries(['customer_id','supplier_id','purchase_number','purchase_date','expected_delivery_date','subject','valid_until','issue_date','due_date'].map(key=>[key,form.get(key)||null]));
         if(kind==='purchase') {
@@ -25,7 +31,10 @@ async function save(kind:'quote'|'invoice'|'purchase',form:FormData):Promise<{id
         const result=kind==='purchase'
             ? await supabase.rpc('create_purchase_with_details',{p_header:header,p_lines:lines})
             : await supabase.rpc('create_document_with_lines',{p_kind:kind,p_header:header,p_lines:lines});
-        if(result.error||!result.data){console.error('Document save failed',{kind,code:result.error?.code});return {error:'保存できませんでした。入力内容は保持されています。再度お試しください。'};}
+        if(result.error||!result.data){
+            if(kind==='purchase' && result.error?.code==='23505')return {error:'同じ仕入先に同じ発注番号が登録されています。番号をご確認ください。入力内容は保持されています。'};
+            console.error('Document save failed',{kind,code:result.error?.code});return {error:'保存できませんでした。入力内容は保持されています。再度お試しください。'};
+        }
         const path=kind==='quote'?'/quotes':kind==='invoice'?'/invoices':'/purchases';
         for(const route of [path,'/dashboard','/journal','/payments'])revalidatePath(route);
         return {id:result.data};

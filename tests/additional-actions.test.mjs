@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as businessRules from '../utils/approved-business-rules.ts';
 async function scenario(file,method,{fail=false,auth=false,invalid=false,noRow=false}={}) {
  const calls=[],paths=[];const context=vm.createContext({console:{error(){}},Number,JSON,Array,String,Object,FormData});
  const deps={
+  '@/utils/approved-business-rules':businessRules,
   '@/utils/auth':{getCurrentCompanyId:async()=>{if(auth)throw Error('auth');return 'own-company';}},
   '@/utils/document-number':{documentNumber:p=>p+'-QA'},
   'next/cache':{revalidatePath:p=>paths.push(p)},
