@@ -1,61 +1,22 @@
 'use server';
-
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 
-export async function bulkDeleteOrders(ids: string[]) {
+async function deleteDocuments(kind: string, ids: string[]) {
+    if (!Array.isArray(ids) || ids.length > 500 || new Set(ids).size !== ids.length ||
+        ids.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+        throw new Error('削除対象を確認してください。');
+    }
     if (!ids.length) return;
-    const supabase = await createClient();
-    const {data: linked, error: checkError} = await supabase.from('orders').select('pos_sale_id').in('id',ids);
-    if (checkError) throw new Error(checkError.message);
-    if (linked?.some(o => o.pos_sale_id)) throw new Error('POS連携受注は削除できません。POSレジから取消してください。');
-
-    // 明細行を先に削除
-    await supabase.from('order_lines').delete().in('order_id', ids);
-    const { error } = await supabase.from('orders').delete().in('id', ids);
-    if (error) throw new Error('削除に失敗しました: ' + error.message);
-    revalidatePath('/orders');
+    const db = await createClient();
+    const { data, error } = await db.rpc('delete_business_documents', { p_kind: kind, p_ids: ids });
+    if (error || data !== ids.length) {
+        throw new Error('削除できませんでした。対象の権限・関連データ・POS連携を確認してください。');
+    }
+    for (const path of [`/${kind}`, '/dashboard', '/journal', ...(kind === 'invoices' ? ['/payments'] : [])]) revalidatePath(path);
 }
-
-export async function bulkDeleteQuotes(ids: string[]) {
-    if (!ids.length) return;
-    const supabase = await createClient();
-
-    await supabase.from('quote_lines').delete().in('quote_id', ids);
-    const { error } = await supabase.from('quotes').delete().in('id', ids);
-    if (error) throw new Error('削除に失敗しました: ' + error.message);
-    revalidatePath('/quotes');
-}
-
-export async function bulkDeleteInvoices(ids: string[]) {
-    if (!ids.length) return;
-    const supabase = await createClient();
-
-    await supabase.from('invoice_lines').delete().in('invoice_id', ids);
-    const { error } = await supabase.from('invoices').delete().in('id', ids);
-    if (error) throw new Error('削除に失敗しました: ' + error.message);
-    revalidatePath('/invoices');
-    revalidatePath('/payments');
-}
-
-export async function bulkDeletePurchases(ids: string[]) {
-    if (!ids.length) return;
-    const supabase = await createClient();
-
-    await supabase.from('purchase_lines').delete().in('purchase_id', ids);
-    const { error } = await supabase.from('purchases').delete().in('id', ids);
-    if (error) throw new Error('削除に失敗しました: ' + error.message);
-    revalidatePath('/purchases');
-}
-
-export async function bulkDeletePaymentInvoices(ids: string[]) {
-    // 入金管理の場合は invoices を削除する
-    if (!ids.length) return;
-    const supabase = await createClient();
-
-    await supabase.from('invoice_lines').delete().in('invoice_id', ids);
-    const { error } = await supabase.from('invoices').delete().in('id', ids);
-    if (error) throw new Error('削除に失敗しました: ' + error.message);
-    revalidatePath('/payments');
-    revalidatePath('/invoices');
-}
+export async function bulkDeleteOrders(ids: string[]) { return deleteDocuments('orders', ids); }
+export async function bulkDeleteQuotes(ids: string[]) { return deleteDocuments('quotes', ids); }
+export async function bulkDeleteInvoices(ids: string[]) { return deleteDocuments('invoices', ids); }
+export async function bulkDeletePurchases(ids: string[]) { return deleteDocuments('purchases', ids); }
+export async function bulkDeletePaymentInvoices(ids: string[]) { return deleteDocuments('invoices', ids); }
