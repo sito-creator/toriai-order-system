@@ -32,7 +32,6 @@ export async function parseOrderDocument(formData: FormData) {
         });
     }
 
-    // 最先端のGemini 2.5 Flashに対して、ERP向けの厳格なJSON抽出を指示するシステムプロンプト
     parts.push({
         text: `
 あなたは優秀なERPデータ入力アシスタントです。
@@ -61,11 +60,9 @@ Markdownブロック（\`\`\`json など）や説明文は一切含めず、純�
         }
     };
 
-    // 外部モジュール（npm install等）を必要としない、Next.js Server Actions独自の直接Fetch方式
-    // ユーザーの「もっとサクサク動くようにしたい」という要望に合わせて、超高速なモデル(gemini-1.5-flash-8b)に変更して速度を改善
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-8b:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
         body: JSON.stringify(body)
     });
 
