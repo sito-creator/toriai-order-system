@@ -36,8 +36,8 @@ begin
     new.customer_snapshot:=null;
     new.customer_snapshot_at:=null;
     -- New quotes can be printed immediately, even as drafts: capture on creation.
-    -- Legacy drafts first capture on send/approval; existing issued history stays unknown.
-    if TG_OP='INSERT' or (new.status in ('送付済','承認済') and old.status='下書き') then
+    -- Existing quotes keep using the current customer, including when a draft is sent.
+    if TG_OP='INSERT' then
         select to_jsonb(c) into customer from public.customers c
         where c.id=new.customer_id and c.company_id=new.company_id for share;
         if customer is null then raise exception '見積書の顧客情報を確認できません' using errcode='23514'; end if;

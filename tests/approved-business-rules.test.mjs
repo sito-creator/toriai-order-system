@@ -37,10 +37,12 @@ nodes(tree,n=>n.type==='button'&&text(n)==='全期間')[0].props.onClick();tree=
 for(const basis of ['delivery_date','created_at']){nodes(tree,n=>n.type==='select')[0].props.onChange({target:{value:basis}});tree=dashboard();assert.equal(nodes(tree,n=>n.type==='select')[0].props.value,basis);assert.match(text(tree),/QA/);}
 
 // Frozen recipient overrides a changed master, and unknown historical recipients are not fabricated.
-for(const [snapshot,status,expected]of [[{company_name:'発行時の架空会社',address:'旧住所'},'送付済','発行時の架空会社'],[null,'送付済','発行時の宛先未記録'],[null,'下書き','変更後の会社']]){
+for(const [snapshot,status,expected]of [[{company_name:'発行時の架空会社',address:'旧住所'},'送付済','発行時の架空会社'],[null,'送付済','変更後の会社'],[null,'下書き','変更後の会社']]){
  const d=database({rows:{quotes:[{id:'q',status,customer_snapshot:snapshot,customers:{company_name:'変更後の会社'},created_at:'2026-12-17'}],quote_lines:[]}});
- const PrintMarker=()=>null;const page=await loadModule('app/(dashboard)/quotes/[id]/page.tsx',{...d.deps,'./print-button':{default:PrintMarker}});tree=await page.default({params:Promise.resolve({id:'q'})});assert.match(text(tree),new RegExp(expected));assert.equal(nodes(tree,n=>n.type===PrintMarker).length,snapshot?1:0);if(snapshot)assert.ok(!text(tree).includes('変更後の会社'));if(!snapshot&&status!=='下書き')assert.ok(nodes(tree,n=>n.props.role==='alert').length);
+ const PrintMarker=()=>null;const page=await loadModule('app/(dashboard)/quotes/[id]/page.tsx',{...d.deps,'./print-button':{default:PrintMarker}});tree=await page.default({params:Promise.resolve({id:'q'})});assert.match(text(tree),new RegExp(expected));assert.equal(nodes(tree,n=>n.type===PrintMarker).length,1);if(snapshot)assert.ok(!text(tree).includes('変更後の会社'));assert.equal(text(tree).includes('現在の顧客情報を使用'), !snapshot);
 }
-const ListMarker=()=>null;const listingDb=database({rows:{quotes:[{id:'q',status:'送付済',customer_snapshot:{company_name:'発行時の会社'},customers:{company_name:'変更後'}}]}});
+const ListMarker=()=>null;const listingDb=database({rows:{quotes:[{id:'q',status:'送付済',customer_snapshot:{company_name:'発行時の会社'},customers:{company_name:'変更後'}},{id:'legacy',status:'送付済',customer_snapshot:null,customers:{company_name:'現社名'}}]}});
 const listing=await loadModule('app/(dashboard)/quotes/page.tsx',{...listingDb.deps,'@/app/components/quotes-table':{default:ListMarker},'@/app/components/status-filter':{default:()=>null}});tree=await listing.default({searchParams:Promise.resolve({})});assert.equal(nodes(tree,n=>n.type===ListMarker)[0].props.quotes[0].customer_name,'発行時の会社');
+const legacy=nodes(tree,n=>n.type===ListMarker)[0].props.quotes[1];
+assert.equal(legacy.customer_name,'現社名');assert.equal(legacy.usesCurrentCustomer,true);
 console.log('PASS: invoice date ordering/calendar validation before RPC; duplicate purchase failure; minimum warning retains quantity; dashboard basis switch; frozen/unknown quote recipient rendering');

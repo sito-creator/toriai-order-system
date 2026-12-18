@@ -21,6 +21,7 @@ type QuoteRow = {
     status: string | null;
     valid_until: string | null;
     customer_name: string | null;
+    usesCurrentCustomer: boolean;
 };
 
 export default function QuotesTable({
@@ -70,7 +71,9 @@ export default function QuotesTable({
                                         />
                                     </td>
                                     <td className="py-4 px-6 font-mono text-xs text-slate-500">{quote.quote_number || '-'}</td>
-                                    <td className="py-4 px-6 font-semibold text-slate-900">{quote.customer_name || '未紐付け'}</td>
+                                    <td className="py-4 px-6 font-semibold text-slate-900">{quote.customer_name || '未紐付け'}
+                                        {quote.usesCurrentCustomer && <span className="block text-xs font-normal text-slate-500">{quote.customer_name ? '現在の顧客情報を表示' : '作成時の宛先は未記録'}</span>}
+                                    </td>
                                     <td className="py-4 px-6">{quote.subject || '-'}</td>
                                     <td className="py-4 px-6 text-right font-bold">¥{(quote.total_amount || 0).toLocaleString()}</td>
                                     <td className="py-4 px-6">

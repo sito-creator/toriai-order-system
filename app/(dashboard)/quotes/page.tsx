@@ -44,9 +44,8 @@ export default async function QuotesPage({
         valid_until: q.valid_until,
         customer_name: q.customer_snapshot
             ? q.customer_snapshot.company_name || '名称未設定'
-            : (!q.status || q.status === '下書き')
-                ? (Array.isArray(q.customers) ? q.customers[0]?.company_name : q.customers?.company_name) || null
-                : '発行時の宛先未記録',
+            : (Array.isArray(q.customers) ? q.customers[0]?.company_name : q.customers?.company_name) || null,
+        usesCurrentCustomer: !q.customer_snapshot,
     }));
 
     return (
