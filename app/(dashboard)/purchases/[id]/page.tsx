@@ -63,7 +63,7 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
                 <div className="flex-1">
                     <div className="flex items-center gap-3">
                         <h1 className="text-2xl font-bold text-slate-900">{purchase.purchase_number || '発注番号なし'}</h1>
-                        <form action={updatePurchaseStatus} className="flex items-center gap-2">
+                        <form key={purchase.status} action={updatePurchaseStatus} className="flex items-center gap-2">
                             <div className={`relative inline-flex items-center rounded-full border ${statusConfig.color} hover:opacity-80 transition-opacity`}>
                                 <div className="pl-3 pointer-events-none">
                                     {statusConfig.icon}
@@ -100,6 +100,7 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
                     {(purchase.suppliers as any)?.contact_name && (
                         <p className="text-sm text-slate-500 mt-1">担当: {(purchase.suppliers as any).contact_name}</p>
                     )}
+                    {purchase.department && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600"><span className="font-bold">部門：</span>{purchase.department}</p>}
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">

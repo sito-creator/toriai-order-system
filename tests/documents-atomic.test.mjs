@@ -27,6 +27,9 @@ const migration=await fs.readFile(new URL('../supabase_migration_additional_fixe
 await db.exec(migration);
 await db.exec(`create function public.fail_qa_line() returns trigger language plpgsql as $$begin if new.unit_price=99123 then raise exception 'forced line failure';end if;return new;end$$;create trigger fail_qa_purchase before insert on purchase_lines for each row execute function fail_qa_line();create trigger fail_qa_quote before insert on quote_lines for each row execute function fail_qa_line();create trigger fail_qa_invoice before insert on invoice_lines for each row execute function fail_qa_line();`);
 await db.exec(await fs.readFile(new URL('../supabase_migration_document_tax_by_rate.sql',import.meta.url),'utf8'));
+const detailsSql=await fs.readFile(new URL('../supabase_migration_purchase_details_20261217.sql',import.meta.url),'utf8');
+await db.exec(detailsSql);await db.exec(detailsSql);
+await db.exec("create function fail_qa_details() returns trigger language plpgsql as $$begin if new.notes='FAIL-NOTES' then raise exception 'forced details failure'; end if;return new;end$$;create trigger fail_details before update on purchases for each row execute function fail_qa_details();");
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);await db.exec('set role authenticated');
 const line={product_id:product,product_name:'研修',quantity:3,unit_price:100,tax_rate:8,amount:9999,tax_amount:9999};
 const header={customer_id:customer,quote_number:'QA',invoice_number:'QA',subject:'qa',valid_until:'2026-11-30',issue_date:'2026-11-14',due_date:'2026-12-20'};
@@ -48,10 +51,12 @@ for(const kind of ['quote','invoice']){
  await assert.rejects(saveDoc(kind,header,[{...line,tax_rate:-1}]),/税率/);
  const zero=(await saveDoc(kind,header,[{...line,tax_rate:0}])).rows[0].id;assert.equal(Number((await db.query(`select total_amount from ${table} where id=$1`,[zero])).rows[0].total_amount),300);
 }
-const ph={supplier_id:supplier,purchase_number:'QA-PUR',purchase_date:'2026-11-14'};
+const ph={supplier_id:supplier,purchase_number:'QA-PUR',purchase_date:'2026-11-14',department:'架空資材部',notes:'事前に電話\n架空連絡事項'};
 const pl={supplier_product_id:sp,product_name:'仕入テスト',quantity:2,unit_price:1200,tax_rate:10,amount:999,tax_amount:999};
-const savePurchase=(h=ph,l=[pl])=>db.query('select create_purchase_with_lines($1,$2) as id',[h,l]);
+const savePurchase=(h=ph,l=[pl])=>db.query('select create_purchase_with_details($1,$2) as id',[h,l]);
 const pid=(await savePurchase()).rows[0].id;assert.equal(Number((await db.query('select total_amount from purchases where id=$1',[pid])).rows[0].total_amount),2640);assert.equal(await count('purchase_lines'),1);
+const details=(await db.query('select department,notes from purchases where id=$1',[pid])).rows[0];assert.equal(details.department,ph.department);assert.equal(details.notes,ph.notes);
+const beforeDetails=await count('purchases'),beforeLines=await count('purchase_lines');await assert.rejects(savePurchase({...ph,notes:'FAIL-NOTES'}),/forced details failure/);assert.equal(await count('purchases'),beforeDetails);assert.equal(await count('purchase_lines'),beforeLines);
 let before=await count('purchases');await assert.rejects(savePurchase(ph,[{...pl,unit_price:99123}]),/forced line failure/);assert.equal(await count('purchases'),before);
 await assert.rejects(savePurchase({...ph,supplier_id:foreign}),/仕入先/);await assert.rejects(savePurchase(ph,[{...pl,supplier_product_id:foreign}]),/仕入先/);
 await assert.rejects(savePurchase(ph,[]),/明細/);
