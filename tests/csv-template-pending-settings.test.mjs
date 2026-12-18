@@ -49,3 +49,31 @@ test('current malformed template preserves settings and mapping, then valid retr
     await f.read(new File(['日付,摘要'],'retry.csv'));assert.equal(f.value().columns[1].field,'description');
     assert.equal(nodes(f.render(),n=>n.props.role==='alert').length,0);
 });
+
+import {buildJournalCsv} from '../utils/journal-csv.ts';
+for(const [input, output] of [[',','\t'],['\t',',']]){
+    test('template delimiter is independent of pending export setting '+JSON.stringify([input,output]),async()=>{
+        const f=await fixture(),slow=file();
+        if(input==='\t') f.select(',','\\t');
+        const read=f.read(slow.file);
+        f.select(',',output==='\t'?'\\t':',');
+        f.select('utf-8','shift_jis'); f.render(); await f.h.flush();
+        const headers=['日付','借方勘定科目','貸方勘定科目','金額','摘要'];
+        slow.resolve(headers.join(input));await read;
+        assert.deepEqual(f.value().columns.map(c=>c.header),headers);
+        const {bytes,mime}=buildJournalCsv([{date:'2026-12-10',debit_account:'普通預金',credit_account:'売掛金',amount:2200,description:'架空入金'}],f.value());
+        assert.match(mime,/shift_jis/);
+        assert.deepEqual(csv.csvRecords(new TextDecoder('shift_jis').decode(bytes),output),
+            [headers,['2026-12-10','普通預金','売掛金','2200','架空入金']]);
+    });
+}
+
+test('quoted separators are labels and ambiguous headers do not overwrite the mapping',async()=>{
+    const f=await fixture();
+    await f.read(new File(['\r\n日付\t"摘要,メモ"\t金額'],'quoted.csv'));
+    const previous=f.value();
+    assert.deepEqual(previous.columns.map(c=>c.header),['日付','摘要,メモ','金額']);
+    await f.read(new File(['日付,摘要\t金額'],'mixed.csv'));
+    assert.equal(f.value(),previous);
+    assert.equal(nodes(f.render(),n=>n.props.role==='alert').length,1);
+});

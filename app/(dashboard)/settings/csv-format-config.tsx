@@ -23,6 +23,28 @@ const INTERNAL_FIELDS = [
 type ColumnMapping = { header: string; field: string; fixedValue: string; };
 type CsvFormat = { columns: ColumnMapping[]; encoding: string; delimiter: string; };
 
+// Only unquoted separators on the first nonblank record describe the input.
+function templateHeaders(contents: string) {
+    let quoted = false;
+    let delimiter = '';
+    let started = false;
+    for (let i = 0; i < contents.length; i++) {
+        const ch = contents[i];
+        if (ch === '"') {
+            started = true;
+            if (quoted && contents[i+1] === '"') i++;
+            else quoted = !quoted;
+        } else if (!quoted && (ch === '\n' || ch === '\r')) {
+            if (started) break;
+            delimiter = '';
+        } else if (!quoted && (ch === ',' || ch === '\t')) {
+            if (delimiter && delimiter !== ch) throw new Error('区切り文字が混在しています。');
+            delimiter = ch;
+        } else if (ch.trim()) started = true;
+    }
+    return csvRecords(contents, delimiter || ',')[0];
+}
+
 export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat; onChange: (v: CsvFormat) => void; }) {
     const fileRef = useRef<HTMLInputElement>(null);
     const revision = useRef(0);
@@ -49,8 +71,7 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
         try {
             const contents = decodeProductCsv(await file.arrayBuffer());
             if (current !== revision.current) return;
-            const currentDelimiter = latest.current.value?.delimiter || ',';
-            const hdrs = csvRecords(contents, currentDelimiter === '\\t' ? '\t' : currentDelimiter)[0];
+            const hdrs = templateHeaders(contents);
             if (!hdrs?.length || hdrs.every(h => !h.trim())) throw new Error('見出しがありません。');
             const newCols: ColumnMapping[] = hdrs.map(h => {
                 const l = h.toLowerCase().trim();
@@ -86,7 +107,7 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
                 <input type="file" ref={fileRef} className="hidden" accept=".csv,.tsv,.txt" onChange={handleTemplate} />
                 <FileSpreadsheet size={32} className="mx-auto text-slate-400 mb-3" />
                 <p className="font-bold text-slate-700 text-sm mb-1">会計ソフトのインポート用CSVテンプレートをアップロード</p>
-                <p className="text-xs text-slate-500 mb-4">ヘッダー行を自動読み取りしてカラム設定を生成します（マネーフォワード、TKC、freee、弥生等）</p>
+                <p className="text-xs text-slate-500 mb-4">入力ファイルのカンマ・タブ区切りを自動判定します。出力形式は下の設定から選べます。</p>
                 <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-bold text-sm hover:bg-indigo-100 transition-all">
                     <Upload size={16} /> テンプレートCSVを選択
                 </button>
@@ -158,7 +179,7 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
                     </select>
                 </div>
                 <div className="space-y-2">
-                    <label className="text-sm font-bold text-slate-700">区切り文字</label>
+                    <label className="text-sm font-bold text-slate-700">出力の区切り文字</label>
                     <select value={delimiter} onChange={e => update(columns, undefined, e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500 cursor-pointer">
                         <option value=",">カンマ (,)</option>
                         <option value="\t">タブ</option>
