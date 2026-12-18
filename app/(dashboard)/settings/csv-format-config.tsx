@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, Plus, Trash2, ArrowUp, ArrowDown, FileSpreadsheet } from 'lucide-react';
 import { csvRecords, decodeProductCsv } from '@/utils/product-csv';
 
@@ -26,23 +26,31 @@ type CsvFormat = { columns: ColumnMapping[]; encoding: string; delimiter: string
 export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat; onChange: (v: CsvFormat) => void; }) {
     const fileRef = useRef<HTMLInputElement>(null);
     const revision = useRef(0);
+    const latest = useRef({ value, onChange });
+    useEffect(() => { latest.current = { value, onChange }; }, [value, onChange]);
+    useEffect(() => () => { revision.current++; }, []);
     const [templateError, setTemplateError] = useState('');
     const columns = value?.columns || [];
     const encoding = value?.encoding || 'utf-8';
     const delimiter = value?.delimiter || ',';
 
     const update = (cols: ColumnMapping[], enc?: string, delim?: string) => {
-        onChange({ columns: cols, encoding: enc || encoding, delimiter: delim || delimiter });
+        const next = { columns: cols, encoding: enc || encoding, delimiter: delim || delimiter };
+        latest.current = { value: next, onChange };
+        onChange(next);
     };
 
     const handleTemplate = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        e.target.value = '';
         const current = ++revision.current;
         setTemplateError('');
         try {
             const contents = decodeProductCsv(await file.arrayBuffer());
-            const hdrs = csvRecords(contents, delimiter === '\\t' ? '\t' : delimiter)[0];
+            if (current !== revision.current) return;
+            const currentDelimiter = latest.current.value?.delimiter || ',';
+            const hdrs = csvRecords(contents, currentDelimiter === '\\t' ? '\t' : currentDelimiter)[0];
             if (!hdrs?.length || hdrs.every(h => !h.trim())) throw new Error('見出しがありません。');
             const newCols: ColumnMapping[] = hdrs.map(h => {
                 const l = h.toLowerCase().trim();
@@ -57,11 +65,17 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
                 else if (l.includes('税区分') || l.includes('税')) field = 'tax_category';
                 return { header: h.trim(), field, fixedValue: '' };
             });
-            if (current === revision.current) update(newCols);
+            if (current === revision.current) {
+                const settings = latest.current;
+                settings.onChange({
+                    columns: newCols,
+                    encoding: settings.value?.encoding || 'utf-8',
+                    delimiter: settings.value?.delimiter || ',',
+                });
+            }
         } catch {
             if (current === revision.current) setTemplateError('テンプレートを読み込めませんでした。UTF-8またはShift_JISのCSVと区切り文字を確認してください。');
         }
-        if (e.target) e.target.value = '';
     };
 
     return (
@@ -138,14 +152,14 @@ export default function CsvFormatConfig({ value, onChange }: { value: CsvFormat;
             <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                     <label className="text-sm font-bold text-slate-700">文字エンコーディング</label>
-                    <select value={encoding} onChange={e => onChange({ columns, encoding: e.target.value, delimiter })} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500 cursor-pointer">
+                    <select value={encoding} onChange={e => update(columns, e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500 cursor-pointer">
                         <option value="utf-8">UTF-8 (BOM付き)</option>
                         <option value="shift_jis">Shift_JIS</option>
                     </select>
                 </div>
                 <div className="space-y-2">
                     <label className="text-sm font-bold text-slate-700">区切り文字</label>
-                    <select value={delimiter} onChange={e => onChange({ columns, encoding, delimiter: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500 cursor-pointer">
+                    <select value={delimiter} onChange={e => update(columns, undefined, e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500 cursor-pointer">
                         <option value=",">カンマ (,)</option>
                         <option value="\t">タブ</option>
                     </select>
