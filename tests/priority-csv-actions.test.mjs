@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import vm from 'node:vm';import ts from 'typescript';
 import * as productCsv from '../utils/product-csv.ts';import * as bank from '../utils/bank-matching.ts';import * as accounting from '../utils/accounting-status.ts';
+import * as masterCsv from '../utils/master-csv.ts';
 async function scenario(file,{invoices=[{id:'a',total_amount:100,status:'発行済'}],fail=false,noRow=false,auth=false}={}){
  const writes=[],filters=[],paths=[];const ctx=vm.createContext({console,File,FormData,TextDecoder});
  const db={from(table){let writing=false;const q={select(){return q},eq(k,v){filters.push([k,v]);return q},in(){return q},insert(payload){writing=true;writes.push(payload);return q},update(payload){writing=true;writes.push(payload);return q},maybeSingle:async()=>({data:noRow?null:{id:'a'},error:fail?{code:'42501'}:null}),then(a,b){return Promise.resolve({data:writing?(noRow?[]:[{id:'saved'}]):invoices,error:fail?{code:'42501'}:null}).then(a,b)}};return q}};
- const deps={'@/utils/supabase/server':{createClient:async()=>db},'@/utils/auth':{getCurrentCompanyId:async()=>{if(auth)throw Error('auth');return 'own'}},'next/cache':{revalidatePath:p=>paths.push(p)},'@/utils/product-csv':productCsv,'@/utils/bank-matching':bank,'@/utils/accounting-status':accounting};
+ const deps={'@/utils/supabase/server':{createClient:async()=>db},'@/utils/auth':{getCurrentCompanyId:async()=>{if(auth)throw Error('auth');return 'own'}},'next/cache':{revalidatePath:p=>paths.push(p)},'@/utils/product-csv':productCsv,'@/utils/master-csv':masterCsv,'@/utils/bank-matching':bank,'@/utils/accounting-status':accounting};
  const js=ts.transpileModule(await fs.readFile(new URL('../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  const mod=new vm.SourceTextModule(js,{context:ctx});await mod.link(name=>{const d=deps[name];assert.ok(d,name);return new vm.SyntheticModule(Object.keys(d),function(){for(const[k,v]of Object.entries(d))this.setExport(k,v)},{context:ctx})});await mod.evaluate();return {api:mod.namespace,writes,filters,paths};
 }
