@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useRef, useTransition } from 'react';
+import { useState, useRef, useTransition, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, X, ArrowRight, Banknote, AlertCircle, ChevronDown } from 'lucide-react';
 import { reconcileBankRows } from './payment-actions';
 import { matchBankRows, bankSelectionError } from '@/utils/bank-matching';
 import { paymentDate } from '@/utils/payment-date';
 import { detectBankColumns, isOutgoingBankColumn } from '@/utils/bank-columns';
-import { csvRecords } from '@/utils/product-csv';
+import { csvRecords, decodeProductCsv } from '@/utils/product-csv';
 
 type Invoice = { id: string; invoice_number: string; total_amount: number; customer_name: string; due_date: string; };
 
@@ -23,32 +23,38 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
     const [results, setResults] = useState({ success: 0, failed: 0 });
     const fileRef = useRef<HTMLInputElement>(null);
     const [error,setError] = useState('');
-    const selectionError=bankSelectionError(matchRows,unpaidInvoices);
+    const readRevision = useRef(0);
+    const [isReading, setIsReading] = useState(false);
+    const selectionError = step === 'match' ? bankSelectionError(matchRows, unpaidInvoices) : '';
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    useEffect(() => () => { readRevision.current++; }, []);
+
+    const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            setError(''); setMatchRows([]); setHeaders([]); setRows([]);
-            setDateCol(-1); setAmountCol(-1); setDescCol(-1); setStep('upload');
-            try {
-                const records = csvRecords(ev.target?.result as string);
-                if (records.length < 2) throw new Error('CSVにデータがありません。');
-                const [h, ...r] = records;
-                const invalid = r.findIndex(row => row.length !== h.length);
-                if (invalid >= 0) throw new Error(`${invalid + 2}行目の列数が見出しと一致しません。`);
-                const detected = detectBankColumns(h);
-                setHeaders(h); setRows(r);
-                setDateCol(detected.date); setAmountCol(detected.amount); setDescCol(detected.description);
-                setStep('configure');
-            } catch (e) {
-                setError(e instanceof Error ? e.message : 'CSVを読み込めませんでした。');
+        e.target.value = '';
+        reset();
+        const current = readRevision.current;
+        setIsReading(true);
+        try {
+            const contents = decodeProductCsv(await file.arrayBuffer());
+            if (current !== readRevision.current) return;
+            const records = csvRecords(contents);
+            if (records.length < 2) throw new Error('CSVにデータがありません。');
+            const [h, ...r] = records;
+            const invalid = r.findIndex(row => row.length !== h.length);
+            if (invalid >= 0) throw new Error(`${invalid + 2}行目の列数が見出しと一致しません。`);
+            const detected = detectBankColumns(h);
+            setHeaders(h); setRows(r);
+            setDateCol(detected.date); setAmountCol(detected.amount); setDescCol(detected.description);
+            setStep('configure');
+        } catch (e) {
+            if (current === readRevision.current) {
+                setError(e instanceof Error ? e.message : 'CSVを読み込めませんでした。UTF-8またはShift_JISのCSVを確認してください。');
             }
-        };
-        reader.onerror = () => { setMatchRows([]); setStep('upload'); setError('CSVを読み込めませんでした。'); };
-        reader.readAsText(file, 'UTF-8');
-        if (e.target) e.target.value = '';
+        } finally {
+            if (current === readRevision.current) setIsReading(false);
+        }
     };
 
     const handleConfigure = () => {
@@ -101,7 +107,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         });
     };
 
-    const reset = () => { setStep('upload'); setHeaders([]); setRows([]); setMatchRows([]); setResults({ success: 0, failed: 0 }); setError(''); };
+    const reset = () => { readRevision.current++; setIsReading(false); setDateCol(-1); setAmountCol(-1); setDescCol(-1); setStep('upload'); setHeaders([]); setRows([]); setMatchRows([]); setResults({ success: 0, failed: 0 }); setError(''); };
 
     if (!open) return (
         <button onClick={() => setOpen(true)} className="flex items-center gap-2 bg-white border border-indigo-200 text-indigo-700 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-50 transition-all shadow-sm">
@@ -136,9 +142,10 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 {step === 'upload' && (
                     <div className="text-center py-8">
                         <input type="file" ref={fileRef} className="hidden" accept=".csv" onChange={handleFile} />
+                        {isReading && <p role="status" className="mb-3 text-sm text-indigo-600">CSVを読み込んでいます…</p>}
                         <FileText size={40} className="mx-auto text-slate-300 mb-4" />
                         <p className="font-bold text-slate-700 mb-1">銀行の入出金明細CSVをアップロード</p>
-                        <p className="text-sm text-slate-500 mb-6">ネットバンキングからダウンロードしたCSVファイルを選択してください</p>
+                        <p className="text-sm text-slate-500 mb-6">UTF-8またはShift_JISの銀行明細CSVを選択してください</p>
                         <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all">
                             <Upload size={16} /> CSVファイルを選択
                         </button>
