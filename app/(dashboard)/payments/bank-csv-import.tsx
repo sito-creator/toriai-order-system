@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useRef, useTransition } from 'react';
+import { useState, useRef, useTransition, useEffect } from 'react';
 import { Upload, FileText, CheckCircle2, X, ArrowRight, Banknote, AlertCircle, ChevronDown } from 'lucide-react';
 import { reconcileBankRows } from './payment-actions';
 import { matchBankRows, bankSelectionError } from '@/utils/bank-matching';
+import { paymentDate } from '@/utils/payment-date';
+import { detectBankColumns, isOutgoingBankColumn } from '@/utils/bank-columns';
+import { csvRecords, decodeProductCsv } from '@/utils/product-csv';
 
 type Invoice = { id: string; invoice_number: string; total_amount: number; customer_name: string; due_date: string; };
 
@@ -20,49 +23,53 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
     const [results, setResults] = useState({ success: 0, failed: 0 });
     const fileRef = useRef<HTMLInputElement>(null);
     const [error,setError] = useState('');
-    const selectionError=bankSelectionError(matchRows,unpaidInvoices);
+    const readRevision = useRef(0);
+    const [isReading, setIsReading] = useState(false);
+    const selectionError = step === 'match' ? bankSelectionError(matchRows, unpaidInvoices) : '';
 
-    const parseCSVLine = (line: string): string[] => {
-        const result: string[] = [];
-        let current = '', inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-            const c = line[i];
-            if (c === '"') { if (inQuotes && line[i + 1] === '"') { current += '"'; i++; } else inQuotes = !inQuotes; }
-            else if (c === ',' && !inQuotes) { result.push(current.trim()); current = ''; }
-            else current += c;
-        }
-        result.push(current.trim());
-        return result;
-    };
+    useEffect(() => () => { readRevision.current++; }, []);
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const text = ev.target?.result as string;
-            const lines = text.split(/\r?\n/).filter(l => l.trim());
-            if (lines.length < 2) return;
-            const h = parseCSVLine(lines[0]);
-            const r = lines.slice(1).map(l => parseCSVLine(l));
+        e.target.value = '';
+        reset();
+        const current = readRevision.current;
+        setIsReading(true);
+        try {
+            const contents = decodeProductCsv(await file.arrayBuffer());
+            if (current !== readRevision.current) return;
+            const records = csvRecords(contents);
+            if (records.length < 2) throw new Error('CSVにデータがありません。');
+            const [h, ...r] = records;
+            const invalid = r.findIndex(row => row.length !== h.length);
+            if (invalid >= 0) throw new Error(`${invalid + 2}行目の列数が見出しと一致しません。`);
+            const detected = detectBankColumns(h);
             setHeaders(h); setRows(r);
-            // Auto-detect columns
-            let dd = -1, da = -1, ds = -1;
-            h.forEach((col, i) => {
-                const l = col.toLowerCase();
-                if (dd < 0 && (l.includes('日付') || l.includes('date') || l.includes('取引日'))) dd = i;
-                if (da < 0 && (l.includes('入金') || l.includes('預') || l.includes('お預り') || l.includes('金額'))) da = i;
-                if (ds < 0 && (l.includes('摘要') || l.includes('内容') || l.includes('備考'))) ds = i;
-            });
-            setDateCol(dd); setAmountCol(da); setDescCol(ds);
+            setDateCol(detected.date); setAmountCol(detected.amount); setDescCol(detected.description);
             setStep('configure');
-        };
-        reader.readAsText(file, 'UTF-8');
-        if (e.target) e.target.value = '';
+        } catch (e) {
+            if (current === readRevision.current) {
+                setError(e instanceof Error ? e.message : 'CSVを読み込めませんでした。UTF-8またはShift_JISのCSVを確認してください。');
+            }
+        } finally {
+            if (current === readRevision.current) setIsReading(false);
+        }
     };
 
     const handleConfigure = () => {
         if (amountCol < 0) return;
+        if (dateCol < 0 || dateCol === amountCol) {
+            setError('入金額とは異なる日付列を選択してください。'); return;
+        }
+        if (isOutgoingBankColumn(headers[amountCol] || '')) {
+            setError('出金・残高の列は入金額に使用できません。入金額の列を選択してください。');
+            return;
+        }
+        if (amountCol === dateCol || amountCol === descCol) {
+            setError('入金額には日付・摘要と異なる列を選択してください。');
+            return;
+        }
         const parsed: typeof matchRows = [];
         for (const [index, row] of rows.entries()) {
             const raw = (row[amountCol] ?? '').trim();
@@ -74,8 +81,11 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 return;
             }
             if (amount <= 0) continue;
+            let date: string;
+            try { date = paymentDate(row[dateCol]); }
+            catch { setError(`データの${index + 1}行目の入金日を確認してください。年月日（例：2026-12-17）が必要です。`); return; }
             parsed.push({
-                date: dateCol >= 0 ? row[dateCol] || '' : '',
+                date,
                 amount,
                 desc: descCol >= 0 ? row[descCol] || '' : '',
                 invoiceId: '',
@@ -91,13 +101,13 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         startTransition(async () => {
             setError('');
             try {
-                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount})));
+                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount,date:row.date})));
                 setResults(result);setStep('done');
             }catch(e){setError(e instanceof Error?e.message:'消込対象を確認できませんでした。');}
         });
     };
 
-    const reset = () => { setStep('upload'); setHeaders([]); setRows([]); setMatchRows([]); setResults({ success: 0, failed: 0 }); setError(''); };
+    const reset = () => { readRevision.current++; setIsReading(false); setDateCol(-1); setAmountCol(-1); setDescCol(-1); setStep('upload'); setHeaders([]); setRows([]); setMatchRows([]); setResults({ success: 0, failed: 0 }); setError(''); };
 
     if (!open) return (
         <button onClick={() => setOpen(true)} className="flex items-center gap-2 bg-white border border-indigo-200 text-indigo-700 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-50 transition-all shadow-sm">
@@ -132,9 +142,10 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 {step === 'upload' && (
                     <div className="text-center py-8">
                         <input type="file" ref={fileRef} className="hidden" accept=".csv" onChange={handleFile} />
+                        {isReading && <p role="status" className="mb-3 text-sm text-indigo-600">CSVを読み込んでいます…</p>}
                         <FileText size={40} className="mx-auto text-slate-300 mb-4" />
                         <p className="font-bold text-slate-700 mb-1">銀行の入出金明細CSVをアップロード</p>
-                        <p className="text-sm text-slate-500 mb-6">ネットバンキングからダウンロードしたCSVファイルを選択してください</p>
+                        <p className="text-sm text-slate-500 mb-6">UTF-8またはShift_JISの銀行明細CSVを選択してください</p>
                         <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all">
                             <Upload size={16} /> CSVファイルを選択
                         </button>
@@ -144,11 +155,12 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                 {step === 'configure' && (
                     <div className="space-y-4">
                         <p className="text-sm text-slate-600"><span className="font-bold">{rows.length}</span>行のデータを検出しました。各カラムの役割を選択してください。</p>
+                        <p className="text-sm text-amber-800">入金額の列を確認してください。候補が複数ある場合や出金額との区別がつかない場合は、自動選択しません。</p>
                         <div className="grid grid-cols-3 gap-4">
                             {[{ label: '日付列', val: dateCol, set: setDateCol }, { label: '入金額列', val: amountCol, set: setAmountCol }, { label: '摘要列', val: descCol, set: setDescCol }].map(({ label, val, set }) => (
                                 <div key={label} className="space-y-1.5">
                                     <label className="text-xs font-bold text-slate-600">{label}{label === '入金額列' && <span className="text-rose-500">*</span>}</label>
-                                    <select value={val} onChange={e => set(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500">
+                                    <select aria-label={label} value={val} onChange={e => set(Number(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-indigo-500">
                                         <option value={-1}>-- 選択 --</option>
                                         {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
                                     </select>
@@ -164,7 +176,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
                             ))}</tbody></table>
                         </div>
                         <div className="flex justify-end">
-                            <button onClick={handleConfigure} disabled={amountCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
+                            <button onClick={handleConfigure} disabled={amountCol < 0 || dateCol < 0} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2">
                                 マッチングへ <ArrowRight size={16} />
                             </button>
                         </div>

@@ -2,7 +2,7 @@ import {isInvoiceOverdue} from '@/utils/business-date';
 import { isPostedInvoice } from '@/utils/accounting-status';
 import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
-import { revalidatePath } from 'next/cache';
+import { markPaymentPaid, markPaymentUnpaid } from './payment-actions';
 import { CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import BankCsvImport from './bank-csv-import';
 import { UnpaidTable, PaidTable } from '@/app/components/payments-table';
@@ -27,25 +27,6 @@ export default async function PaymentsPage() {
     const overdueInvoices = unpaidInvoices.filter(inv => isInvoiceOverdue(inv.due_date));
     const totalOverdue = overdueInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
 
-    // Server Actions
-    async function markAsPaid(formData: FormData) {
-        'use server';
-        const supabase = await createClient();
-        const invoiceId = formData.get('invoice_id') as string;
-        await supabase.from('invoices').update({ status: '入金済' }).eq('id', invoiceId);
-        revalidatePath('/payments');
-        revalidatePath('/invoices');
-    }
-
-    async function markAsUnpaid(formData: FormData) {
-        'use server';
-        const supabase = await createClient();
-        const invoiceId = formData.get('invoice_id') as string;
-        await supabase.from('invoices').update({ status: '発行済' }).eq('id', invoiceId);
-        revalidatePath('/payments');
-        revalidatePath('/invoices');
-    }
-
     // BankCsvImport用のシリアライズ可能データ
     const unpaidForImport = unpaidInvoices.map(inv => ({
         id: inv.id,
@@ -67,6 +48,7 @@ export default async function PaymentsPage() {
     }));
 
     const serializedPaid = paidInvoices.map(inv => ({
+        payment_date: inv.payment_date || null,
         id: inv.id,
         invoice_number: inv.invoice_number,
         status: inv.status,
@@ -122,7 +104,7 @@ export default async function PaymentsPage() {
                     </h2>
                     <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">{unpaidInvoices.length}件</span>
                 </div>
-                <UnpaidTable invoices={serializedUnpaid} markAsPaidAction={markAsPaid} />
+                <UnpaidTable invoices={serializedUnpaid} markAsPaidAction={markPaymentPaid} />
             </div>
 
             {/* 入金済一覧 */}
@@ -133,7 +115,7 @@ export default async function PaymentsPage() {
                     </h2>
                     <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">{paidInvoices.length}件</span>
                 </div>
-                <PaidTable invoices={serializedPaid} markAsUnpaidAction={markAsUnpaid} />
+                <PaidTable invoices={serializedPaid} markAsUnpaidAction={markPaymentUnpaid} />
             </div>
         </div>
     );

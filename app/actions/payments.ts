@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { paymentDate } from '@/utils/payment-date';
 
 export async function updatePaymentMatch(paymentId: string, invoiceId: string) {
     const supabase = await createClient();
@@ -28,6 +29,9 @@ export async function updatePaymentMatch(paymentId: string, invoiceId: string) {
         throw new Error('対象の入金が見つかりません');
     }
 
+    // Validate before either write; never substitute the invoice date.
+    const confirmedDate = paymentDate(payment.payment_date);
+
     // 3. Update the payment record to link it and update status
     let matchStatus = '消込済';
     if (payment.amount < invoice.total_amount) {
@@ -53,10 +57,13 @@ export async function updatePaymentMatch(paymentId: string, invoiceId: string) {
         invoiceStatus = '一部入金';
     }
     
-    await supabase
+    const { error: invoiceUpdateError } = await supabase
         .from('invoices')
-        .update({ status: invoiceStatus })
+        .update({ status: invoiceStatus, payment_date: invoiceStatus === '入金済' ? confirmedDate : null })
         .eq('id', invoiceId);
+    if (invoiceUpdateError) throw new Error('請求書の入金状態を更新できませんでした。消込状態を確認してください。');
     
     revalidatePath('/payments');
+    revalidatePath('/invoices');
+    revalidatePath('/journal');
 }
