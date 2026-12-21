@@ -1,4 +1,4 @@
-import {isInvoiceOverdue} from '@/utils/business-date';
+import {invoiceDisplayStatus} from '@/utils/business-date';
 import { isPostedInvoice } from '@/utils/accounting-status';
 import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
@@ -24,7 +24,7 @@ export default async function PaymentsPage() {
 
     const totalUnpaid = unpaidInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
     const totalPaid = paidInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
-    const overdueInvoices = unpaidInvoices.filter(inv => isInvoiceOverdue(inv.due_date));
+    const overdueInvoices = unpaidInvoices.filter(inv => invoiceDisplayStatus(inv)==='期日超過');
     const totalOverdue = overdueInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
 
     // BankCsvImport用のシリアライズ可能データ
