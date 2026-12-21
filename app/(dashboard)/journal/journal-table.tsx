@@ -106,7 +106,7 @@ export default function JournalTable({ entries, csvFormat }: { entries: JournalE
                         <tbody className="divide-y divide-slate-100">
                             {sortedEntries.length > 0 ? sortedEntries.map((entry, i) => (
                                 <tr key={entry.id || i} className="hover:bg-slate-50/80 transition-colors">
-                                    <td className="py-3.5 px-5 font-mono text-xs text-slate-700 font-medium">{entry.date || '-'}</td>
+                                    <td className="py-3.5 px-5 font-mono text-xs text-slate-700 font-medium">{entry.date || '未記録'}</td>
                                     <td className="py-3.5 px-5"><span className="inline-flex px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md text-xs font-bold border border-blue-100">{entry.debit_account || '-'}</span></td>
                                     <td className="py-3.5 px-5"><span className="inline-flex px-2.5 py-1 bg-rose-50 text-rose-700 rounded-md text-xs font-bold border border-rose-100">{entry.credit_account || '-'}</span></td>
                                     <td className="py-3.5 px-5 text-right font-bold text-slate-900 font-mono">¥{(entry.amount || 0).toLocaleString()}</td>

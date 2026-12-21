@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server';
 import { getCurrentCompanyId } from '@/utils/auth';
 import { revalidatePath } from 'next/cache';
 import { productInput, productSaveError } from '@/utils/product-input';
+import { readProductEditSnapshot } from '@/utils/product-edit-snapshot';
 
 async function saveProduct(form: FormData, id?: string): Promise<{ id?: string; error?: string }> {
     let companyId: string;
@@ -13,9 +14,11 @@ async function saveProduct(form: FormData, id?: string): Promise<{ id?: string; 
         return { error: 'ログインと所属会社を確認できません。再ログインしてください。' };
     }
     let payload;
+    let expected: ReturnType<typeof readProductEditSnapshot> | undefined;
     try {
         // company_id is derived from the authenticated user, never from the form.
         payload = productInput(form, companyId);
+        if (id) expected = readProductEditSnapshot(form.get('expected_product'));
     } catch (error) {
         return { error: (error as Error).message };
     }
@@ -31,6 +34,11 @@ async function saveProduct(form: FormData, id?: string): Promise<{ id?: string; 
         const query = id
             ? supabase.from('products').update({ ...fields, price: fields.standard_price }).eq('id', id).eq('company_id', company_id)
             : supabase.from('products').insert({ ...payload, ...catalog?.fields });
+        if (expected) {
+            for (const [field, value] of Object.entries(expected)) {
+                if (value === null) query.is(field, null); else query.eq(field, value);
+            }
+        }
         const { data, error } = await query.select('id').maybeSingle();
         if (error) {
             await catalog?.failure();
@@ -39,7 +47,7 @@ async function saveProduct(form: FormData, id?: string): Promise<{ id?: string; 
         }
         if (!data?.id) {
             await catalog?.failure();
-            return { error: id ? '商品が見つからないか、編集権限がありません。商品一覧をご確認ください。' : productSaveError() };
+            return { error: id ? '他の画面で商品が更新されたか、商品を確認できません。入力内容は保持しています。商品一覧で最新の内容を確認し、編集画面を開き直してください。' : productSaveError() };
         }
         await catalog?.success();
         revalidatePath('/products');
