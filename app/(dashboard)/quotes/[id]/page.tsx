@@ -118,7 +118,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
 
                 <div className="grid grid-cols-2 gap-8 mb-8">
                     {/* To */}
-                    <div>
+                    <div className="min-w-0">
                         <div className="border-b-2 border-slate-900 pb-2 mb-3">
                             <p className="text-xl font-bold text-slate-900">{customer?.company_name || '名称未設定'} 御中</p>
                         </div>
@@ -136,7 +136,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
                         
                         <div className="mt-6 border-b-2 border-slate-900 pb-2">
                             <p className="text-sm text-slate-700 uppercase tracking-wider">件名</p>
-                            <p className="text-lg font-bold text-slate-900">{quote.subject || '（件名なし）'}</p>
+                            <p className="text-lg font-bold text-slate-900 whitespace-pre-wrap [overflow-wrap:anywhere]">{quote.subject || '（件名なし）'}</p>
                         </div>
                     </div>
 

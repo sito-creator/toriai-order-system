@@ -1,5 +1,6 @@
 "use client";
 
+import {invoiceDisplayStatus} from '@/utils/business-date';
 import { useState, useTransition, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, Check, Loader2 } from 'lucide-react';
@@ -9,13 +10,16 @@ interface StatusChangerProps {
     currentStatus: string;
     statuses: { label: string; color: string; icon?: string }[];
     type: 'quote' | 'invoice';
+    dueDate?: string | null;
 }
 
-export default function StatusChanger({ id, currentStatus, statuses, type }: StatusChangerProps) {
+export default function StatusChanger({ id, currentStatus, statuses, type, dueDate }: StatusChangerProps) {
     const router = useRouter();
     const [isOpen, setIsOpen] = useState(false);
     const [errorMessage,setErrorMessage]=useState('');
-    const [status, setStatus] = useState(currentStatus);
+    const [localStatus,setLocalStatus] = useState<{source:string;value:string}|null>(null);
+    const storedStatus=localStatus?.source===currentStatus ? localStatus.value : currentStatus;
+    const status=type==='invoice' ? invoiceDisplayStatus({status:storedStatus,due_date:dueDate}) : storedStatus;
     const [isPending, startTransition] = useTransition();
     const [showSuccess, setShowSuccess] = useState(false);
     const [openUpward, setOpenUpward] = useState(false);
@@ -53,7 +57,7 @@ export default function StatusChanger({ id, currentStatus, statuses, type }: Sta
                     setErrorMessage(data?.error||'状態を更新できませんでした。再度お試しください。');return;
                 }
                 if (res.ok) {
-                    setStatus(newStatus);
+                    setLocalStatus({source:currentStatus,value:newStatus});
                     setShowSuccess(true);
                     setTimeout(() => setShowSuccess(false), 2000);
                     // 請求書管理と入金管理のデータを再取得して連動させる

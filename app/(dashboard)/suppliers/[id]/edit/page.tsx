@@ -1,3 +1,6 @@
+import SaveForm from '@/app/components/save-form';
+import {updateSupplier} from '@/app/actions/suppliers';
+import {getCurrentCompanyId} from '@/utils/auth';
 import { createClient } from '@/utils/supabase/server';
 import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -18,39 +21,16 @@ export default async function EditSupplierPage({
     const { id } = await params;
     const query = await searchParams;
     const supabase = await createClient();
+    const companyId = await getCurrentCompanyId();
 
     const { data: supplier, error } = await supabase
         .from('suppliers')
         .select('*')
-        .eq('id', id)
+        .eq('id', id).eq('company_id', companyId)
         .single();
 
     if (error || !supplier) {
         notFound();
-    }
-
-    async function updateSupplier(formData: FormData) {
-        'use server';
-        const supabase = await createClient();
-        const { error } = await supabase
-            .from('suppliers')
-            .update({
-                company_name: formData.get('company_name'),
-                department: formData.get('department') || null,
-                contact_name: formData.get('contact_name') || null,
-                email: formData.get('email') || null,
-                phone: formData.get('phone') || null,
-                payment_terms: formData.get('payment_terms') || null,
-            })
-            .eq('id', id);
-
-        if (error) {
-            redirect(`/suppliers/${id}/edit?error=${encodeURIComponent(error.message)}`);
-            return;
-        }
-
-        revalidatePath('/suppliers');
-        redirect(`/suppliers/${id}/edit?success=1`);
     }
 
     async function deleteSupplier(formData: FormData) {
@@ -98,7 +78,7 @@ export default async function EditSupplierPage({
             )}
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <form action={updateSupplier} className="p-6 space-y-6">
+                <SaveForm action={updateSupplier.bind(null,id)} successPath={`/suppliers/${id}/edit?success=1`} className="p-6 space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2 md:col-span-2">
                             <label className="text-sm font-bold text-slate-700">会社名・屋号 <span className="text-rose-500">*</span></label>
@@ -138,7 +118,7 @@ export default async function EditSupplierPage({
                             <span>変更を保存</span>
                         </button>
                     </div>
-                </form>
+                </SaveForm>
             </div>
         </div>
     );
