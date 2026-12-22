@@ -1,5 +1,5 @@
 'use client';
-import {invoiceDisplayStatus, japanDate} from '@/utils/business-date';
+import {invoiceDisplayStatus, isInvoiceOverdue, japanDate} from '@/utils/business-date';
 import { useState, useTransition } from 'react';
 
 import Link from 'next/link';
@@ -88,6 +88,7 @@ export function UnpaidTable({
                         <tbody className="divide-y divide-slate-100">
                             {invoices.length > 0 ? invoices.map(invoice => {
                                 const overdue = invoiceDisplayStatus(invoice)==='期日超過';
+                                const dateOverdue = isInvoiceOverdue(invoice.due_date);
                                 const sc = getStatusConfig(overdue ? '期日超過' : (invoice.status || ''));
                                 return (
                                     <tr key={invoice.id} className={`hover:bg-slate-50/80 transition-colors ${overdue ? 'bg-rose-50/30' : ''} ${selectedIds.has(invoice.id) ? 'bg-indigo-50/50' : ''}`}>
@@ -113,7 +114,7 @@ export function UnpaidTable({
                                         <td className="py-4 px-6 text-right font-bold text-slate-900 text-base">¥{(invoice.total_amount || 0).toLocaleString()}</td>
                                         <td className={`py-4 px-6 font-medium ${overdue ? 'text-rose-600 font-bold' : 'text-slate-700'}`}>
                                             {invoice.due_date || '未定'}
-                                            {overdue && <span className="ml-2 text-[10px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-bold">超過</span>}
+                                            {overdue && <span className="ml-2 text-[10px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-bold">{dateOverdue ? '超過' : '手動指定'}</span>}
                                         </td>
                                         <td className="py-4 px-6 text-center">
                                             <PaymentSaveForm invoiceId={invoice.id} action={markAsPaidAction} />

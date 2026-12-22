@@ -3,6 +3,7 @@ import test from 'node:test';
 import {loadModule,database,hooks,nodes,text} from './operation-fixture.mjs';
 import * as dates from '../utils/business-date.ts';
 import * as accounting from '../utils/accounting-status.ts';
+import * as invoiceTax from '../utils/invoice-total.ts';
 const Marker=()=>null;
 test('manual and calendar overdue statuses use the same payments count and row display',async()=>{
  const rows=[{id:'calendar',status:'発行済',due_date:'2000-01-01',total_amount:135},{id:'manual',status:'期日超過',due_date:'2099-12-31',total_amount:2200},{id:'draft',status:'下書き',due_date:'2000-01-01',total_amount:999},{id:'paid',status:'入金済',due_date:'2000-01-01',total_amount:500}];
@@ -13,7 +14,7 @@ test('manual and calendar overdue statuses use the same payments count and row d
  assert.ok(cards.length);const unpaid=nodes(tree,n=>n.type===Marker)[0].props.invoices;assert.equal(unpaid.length,2);
  const h=hooks();const table=await loadModule('app/components/payments-table.tsx',{react:h.react,'@/utils/business-date':dates,'@/app/components/bulk-delete-table':{default:Marker},'@/app/actions/bulk-delete':{bulkDeletePaymentInvoices:async()=>{}}});
  const body=table.UnpaidTable({invoices:unpaid,markAsPaidAction:async()=>{}}).props.children({selectedIds:new Set(),toggleId(){},isAllSelected:false,toggleAll(){}});
- assert.equal(nodes(body,n=>n.type==='span'&&text(n).includes('期日超過')).length,2);
+ assert.equal(nodes(body,n=>n.type==='span'&&text(n).includes('期日超過')).length,2);assert.ok(text(body).includes('手動指定'));
 });
 
 test('status update renders the derived overdue state immediately and follows new server props',async()=>{
@@ -25,4 +26,12 @@ test('status update renders the derived overdue state immediately and follows ne
  await nodes(tree,n=>n.type==='button'&&text(n)==='発行済')[0].props.onClick();await h.flush();tree=render();
  assert.equal(writes[0].status,'発行済');assert.match(text(nodes(tree,n=>n.type==='button')[0]),/期日超過/);
  props.currentStatus='入金済';tree=render();assert.match(text(nodes(tree,n=>n.type==='button')[0]),/入金済/);
+});
+
+test('the invoice detail status receives the same due date used by list and payment screens',async()=>{
+ const d=database({rows:{invoices:[{id:'invoice',status:'発行済',due_date:'2000-01-01',total_amount:110}],invoice_lines:[{quantity:1,item_name:'架空商品',amount:100,unit_price:100,tax_rate:10,tax_amount:10}]}});
+ const page=await loadModule('app/(dashboard)/invoices/[id]/page.tsx',{...d.deps,'@/utils/invoice-total':invoiceTax,'../../components/status-changer':{default:Marker}});
+ const tree=await page.default({params:Promise.resolve({id:'invoice'})});
+ const status=nodes(tree,n=>n.type===Marker)[0].props;
+ assert.equal(status.dueDate,'2000-01-01');assert.equal(dates.invoiceDisplayStatus({status:status.currentStatus,due_date:status.dueDate}),'期日超過');
 });
