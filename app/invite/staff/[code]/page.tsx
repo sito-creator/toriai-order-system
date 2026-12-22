@@ -19,25 +19,7 @@ export default function StaffInvitePage() {
 
         const fetchCompany = async () => {
             try {
-                const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-                const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-                if (!supabaseUrl || !supabaseKey) {
-                    setError(true);
-                    setLoading(false);
-                    return;
-                }
-
-                // staff_invite_code で会社を検索
-                const url = `${supabaseUrl}/rest/v1/companies?staff_invite_code=eq.${encodeURIComponent(code)}&select=id,name&limit=1`;
-
-                const res = await fetch(url, {
-                    headers: {
-                        'apikey': supabaseKey,
-                        'Authorization': `Bearer ${supabaseKey}`,
-                        'Accept': 'application/json',
-                    },
-                });
+                const res = await fetch(`/api/invite/${encodeURIComponent(code)}?kind=staff`, { cache: 'no-store' });
 
                 if (!res.ok) {
                     setError(true);
@@ -47,10 +29,10 @@ export default function StaffInvitePage() {
 
                 const data = await res.json();
 
-                if (!data || data.length === 0) {
+                if (!data?.id || !data?.name) {
                     setError(true);
                 } else {
-                    setCompany({ id: data[0].id, name: data[0].name });
+                    setCompany({ id: data.id, name: data.name });
                 }
             } catch {
                 setError(true);

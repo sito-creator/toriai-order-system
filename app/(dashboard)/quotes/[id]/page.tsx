@@ -63,7 +63,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         try {
             const { data: profile } = await supabase
                 .from('profiles')
-                .select('company_id, companies (*)')
+                .select('company_id, companies (id,name,representative_name,address,registration_number)')
                 .eq('id', user.id)
                 .maybeSingle();
 

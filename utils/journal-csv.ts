@@ -16,8 +16,17 @@ export function buildJournalCsv(entries:JournalEntry[],format?:CsvFormat):{bytes
     if(![',','\t'].includes(delimiter))throw new Error('CSVの区切り文字をご確認ください。');
     const headers=custom?format!.columns.map(c=>c.header):['日付','借方勘定','貸方勘定','金額','摘要','伝票種別','伝票番号'];
     const rows=entries.map(entry=>custom?format!.columns.map(c=>fieldValue(entry,c.field,c.fixedValue)):[entry.date,entry.debit_account,entry.credit_account,String(entry.amount??0),entry.description,entry.source_type,entry.source_number]);
-    const escape=(value:unknown)=>`"${String(value??'').replaceAll('"','""')}"`;
-    const text=[headers,...rows].map(row=>row.map(escape).join(delimiter)).join('\r\n');
+    const escape=(value:unknown,numeric:boolean)=>{
+        let text=String(value??'');
+        // Leading controls/whitespace must not hide a formula marker.
+        if(!numeric && /^[\s\u0000-\u001f]*[=+\-@]/u.test(text)) {
+            if(custom)throw new Error('CSVに数式として解釈される文字列が含まれています。伝票番号・摘要・見出し・固定値を確認してください。');
+            text="'"+text;
+        }
+        return `"${text.replaceAll('"','""')}"`;
+    };
+    const text=[headers,...rows].map((row,r)=>row.map((value,c)=>escape(value,r>0 && Number.isFinite(entries[r-1].amount) &&
+        (custom?['amount','debit_amount','credit_amount'].includes(format!.columns[c].field):c===3))).join(delimiter)).join('\r\n');
     const encoding=(format?.encoding||'utf-8').toLowerCase().replaceAll('-','_');
     if(encoding==='shift_jis'||encoding==='sjis') {
         const bytes=Encoding.convert(Encoding.stringToCode(text),{to:'SJIS',from:'UNICODE'});

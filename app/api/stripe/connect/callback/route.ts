@@ -18,10 +18,11 @@ type StripeAccount = {
 export async function GET(request: NextRequest) {
     const code = request.nextUrl.searchParams.get('code');
     const state = request.nextUrl.searchParams.get('state');
-    const savedState = request.cookies.get('stripe_connect_state')?.value;
+    let savedState: { state?: string; userId?: string; companyId?: string } | null = null;
+    try { savedState = JSON.parse(request.cookies.get('stripe_connect_state')?.value || 'null'); } catch { /* reject malformed or legacy state */ }
     const settingsUrl = new URL('/settings?tab=payments', request.url);
 
-    if (!code || !state || !savedState || state !== savedState) {
+    if (!code || !state || !savedState || state !== savedState.state) {
         settingsUrl.searchParams.set('stripe', 'invalid_state');
         return NextResponse.redirect(settingsUrl);
     }
@@ -35,10 +36,24 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.redirect(new URL('/login', request.url));
-    const { data: profile } = await supabase.from('profiles').select('company_id').eq('id', user.id).single();
+    const { data: profile } = await supabase.from('profiles').select('company_id,role').eq('id', user.id).single();
     if (!profile?.company_id) {
         settingsUrl.searchParams.set('stripe', 'company_missing');
         return NextResponse.redirect(settingsUrl);
+    }
+    if (!['owner','admin'].includes(profile.role) || savedState.userId !== user.id || savedState.companyId !== profile.company_id) {
+        settingsUrl.searchParams.set('stripe', 'forbidden');
+        const response = NextResponse.redirect(settingsUrl);
+        response.cookies.delete('stripe_connect_state');
+        return response;
+    }
+
+    const { data: access, error: accessError } = await supabase.rpc('my_tenant_access');
+    if (accessError || access !== 'active') {
+        settingsUrl.searchParams.set('stripe', 'forbidden');
+        const response = NextResponse.redirect(settingsUrl);
+        response.cookies.delete('stripe_connect_state');
+        return response;
     }
 
     const tokenResponse = await fetch('https://connect.stripe.com/oauth/token', {
