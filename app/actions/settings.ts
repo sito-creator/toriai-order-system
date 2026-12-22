@@ -13,7 +13,7 @@ export async function getSettingsPageData() {
     const company = Array.isArray(info.company) ? info.company[0] : info.company;
     if (!company?.id) throw new Error('会社情報を確認できません。');
     const [members, invitations, settings, taxRates, bankAccounts, codes] = await Promise.all([
-        getCompanyMembers(company.id), getCompanyInvitations(company.id),
+        getCompanyMembers(company.id), ['owner','admin'].includes(info.myRole) ? getCompanyInvitations(company.id) : Promise.resolve([]),
         getCompanySettings(company.id), getTaxRates(company.id), getBankAccounts(company.id),
         getCompanyInviteCode(company.id).catch(() => null),
     ]);
@@ -34,13 +34,13 @@ export async function getCurrentCompanyInfo() {
     // 2. 所属している会社を取得
     const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('company_id, role, companies (*)')
+        .select('company_id, role, companies (id,name,representative_name,address,registration_number,company_type,franchise_id,franchise_role,parent_company_id,is_active)')
         .eq('id', user.id)
         .single();
 
     if (profileError || !profile) {
         return { 
-            error: `プロフィールエラー詳細: ${profileError ? JSON.stringify(profileError) : 'データ無し'}` 
+            error: 'プロフィールを確認できません。再ログインしてください。'
         };
     }
 
@@ -91,14 +91,11 @@ export async function updateMemberRole(profileId: string, role: string) {
     const supabase = await createClient();
     
     // role validation
-    if (!['owner', 'admin', 'member'].includes(role)) {
+    if (!['admin', 'member'].includes(role)) {
         throw new Error('不正な権限です');
     }
 
-    const { error } = await supabase
-        .from('profiles')
-        .update({ role })
-        .eq('id', profileId);
+    const { error } = await supabase.rpc('security_update_member_role', { p_profile: profileId, p_role: role });
 
     if (error) {
         throw new Error('権限の更新に失敗しました');
@@ -131,6 +128,9 @@ export async function removeMember(profileId: string) {
     if (myProfile.role !== 'owner' && myProfile.role !== 'admin') {
         throw new Error('管理権限が必要です');
     }
+
+    const { data: access, error: accessError } = await supabase.rpc('my_tenant_access');
+    if (accessError || access !== 'active') throw new Error('契約状態により変更できません。');
 
     // Service Role Key を使用してRLSをバイパス
     const { createAdminClient } = await import('@/utils/supabase/admin');
@@ -185,10 +185,7 @@ export async function getCompanyInvitations(companyId: string) {
 
 // メンバーの招待を発行
 export async function inviteUserToCompany(companyId: string, email: string, role: string) {
-    const supabase = await createClient();
-    
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('認証されていません');
+    const { supabase, user } = await requireCompanyManager(companyId);
 
     // Email validation
     if (!email || !email.includes('@')) {
@@ -221,12 +218,14 @@ export async function inviteUserToCompany(companyId: string, email: string, role
 
 // 招待のキャンセル
 export async function cancelInvitation(invitationId: string) {
-    const supabase = await createClient();
+    const { supabase, companyId } = await requireCompanyManager();
     
     const { error } = await supabase
         .from('company_invitations')
         .delete()
-        .eq('id', invitationId);
+        .eq('id', invitationId)
+        .eq('company_id', companyId)
+        .select('id').single();
 
     if (error) {
         throw new Error('招待の取り消しに失敗しました');
@@ -252,15 +251,15 @@ export async function getCompanySettings(companyId: string) {
 }
 
 // 会社設定の更新
-export async function updateCompanySettings(companyId: string, payload: any) {
+export async function updateCompanySettings(companyId: string, payload: Record<string, unknown>) {
     const supabase = await createClient();
     
     // upsert (なければ作成、あれば更新)
     const { error } = await supabase
         .from('company_settings')
         .upsert({ 
-            company_id: companyId,
-            ...payload 
+            ...payload,
+            company_id: companyId
         });
 
     if (error) throw new Error('会社設定の更新に失敗しました: ' + error.message);
@@ -280,11 +279,11 @@ export async function getTaxRates(companyId: string) {
     return data || [];
 }
 
-export async function saveTaxRate(companyId: string, taxRate: any) {
+export async function saveTaxRate(companyId: string, taxRate: Record<string, unknown>) {
     await saveDefaultSetting('tax', companyId, taxRate);
 }
 
-async function saveDefaultSetting(kind: 'tax'|'bank', requestedCompany: string, values: any) {
+async function saveDefaultSetting(kind: 'tax'|'bank', requestedCompany: string, values: Record<string, unknown>) {
     const companyId=await getCurrentCompanyId();
     if (requestedCompany !== companyId) throw new Error('所属会社を確認できません。再読み込みしてください。');
     const keys=kind==='tax'?['id','name','rate','is_default']:['id','bank_name','branch_name','account_type','account_number','account_name','is_default'];
@@ -314,7 +313,7 @@ export async function getBankAccounts(companyId: string) {
     return data || [];
 }
 
-export async function saveBankAccount(companyId: string, account: any) {
+export async function saveBankAccount(companyId: string, account: Record<string, unknown>) {
     await saveDefaultSetting('bank',companyId,account);
 }
 
@@ -326,72 +325,54 @@ export async function deleteBankAccount(id: string) {
 // 会社の招待コードを取得
 export async function getCompanyInviteCode(companyId: string) {
     const supabase = await createClient();
-    const { data, error } = await supabase
-        .from('companies')
-        .select('invite_code, staff_invite_code')
-        .eq('id', companyId)
-        .single();
+    const { data, error } = await supabase.rpc('security_get_invite_codes', { p_company: companyId });
     
     if (error) throw new Error('招待コードの取得に失敗しました');
     return {
-        inviteCode: data?.invite_code || null,
-        staffInviteCode: data?.staff_invite_code || null,
+        inviteCode: data?.inviteCode || null,
+        staffInviteCode: data?.staffInviteCode || null,
     };
 }
 
 // 招待コードを再生成（スタッフ用とお客様用の両方）
 export async function regenerateInviteCode(companyId: string, type: 'staff' | 'customer' = 'staff') {
     const supabase = await createClient();
+    const { data, error } = await supabase.rpc('security_rotate_invite_code', { p_company: companyId, p_kind: type });
     
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    let code = '';
-    for (let i = 0; i < 16; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    
-    const field = type === 'staff' ? 'staff_invite_code' : 'invite_code';
-    const { error } = await supabase
-        .from('companies')
-        .update({ [field]: code })
-        .eq('id', companyId);
-    
-    if (error) throw new Error('招待コードの再生成に失敗しました: ' + error.message);
-    
-    return code;
+    if (error || !data) throw new Error('招待コードを再生成できません。権限と契約状態を確認してください。');
+    return data as string;
 }
 
 // 招待コードから会社情報を取得（未認証ユーザー向け）
 export async function getCompanyByInviteCode(inviteCode: string) {
     const supabase = await createClient();
-    const { data, error } = await supabase
-        .from('companies')
-        .select('id, name')
-        .eq('invite_code', inviteCode)
-        .single();
+    const { data, error } = await supabase.rpc('lookup_company_invitation', { p_code: inviteCode, p_kind: 'customer' });
     
-    if (error || !data) {
+    if (error || !data?.length) {
         return null;
     }
-    return data;
+    return { id: data[0].id, name: data[0].name };
 }
 
 // ストレージへの画像アップロード
 export async function uploadCompanyAsset(companyId: string, formData: FormData) {
-    const supabase = await createClient();
+    const { supabase } = await requireCompanyManager(companyId);
     const file = formData.get('file') as File;
     const type = formData.get('type') as string; // 'logo' or 'stamp'
     
-    if (!file) throw new Error("No file uploaded");
+    if (!(file instanceof File) || !['logo','stamp'].includes(type)) throw new Error('画像と用途を確認してください。');
+    const extensions: Record<string,string> = { 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp' };
+    const fileExt = extensions[file.type];
+    if (!fileExt || file.size < 1 || file.size > 2*1024*1024) throw new Error('PNG・JPEG・WebP形式の2MB以下の画像を選択してください。');
 
     // ユニークなファイル名を生成 (キャッシュ対策)
-    const fileExt = file.name.split('.').pop();
     const fileName = `${companyId}/${type}_${Date.now()}.${fileExt}`;
 
-    const { data, error } = await supabase.storage
+    const { error } = await supabase.storage
         .from('company_assets')
         .upload(fileName, file, {
             cacheControl: '3600',
-            upsert: true
+            upsert: false
         });
 
     if (error) {
@@ -404,4 +385,19 @@ export async function uploadCompanyAsset(companyId: string, formData: FormData) 
         .getPublicUrl(fileName);
 
     return publicUrl;
+}
+
+async function requireCompanyManager(requestedCompany?: string) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('認証されていません');
+    const { data: profile, error } = await supabase.from('profiles')
+        .select('company_id,role').eq('id',user.id).single();
+    if (error || !profile?.company_id || !['owner','admin'].includes(profile.role)
+        || (requestedCompany !== undefined && requestedCompany !== profile.company_id)) {
+        throw new Error('所属会社の管理権限が必要です');
+    }
+    const { data: access, error: accessError } = await supabase.rpc('my_tenant_access');
+    if (accessError || access !== 'active') throw new Error('契約状態により変更できません。');
+    return { supabase, user, companyId: profile.company_id as string };
 }
