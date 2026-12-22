@@ -7,6 +7,7 @@ export async function changeDocumentStatus(kind:'invoice'|'quote'|'order'|'purch
     if(typeof status!=='string'||!allowed.includes(status))return {error:'無効なステータスです。',code:400};
     let companyId:string;
     try{companyId=await getCurrentCompanyId();}catch{return {error:'ログインと所属会社をご確認ください。',code:401};}
+    if(kind==='invoice'&&status==='入金済')return {error:'入金・消込管理で入金日を指定して消込してください。',code:400};
     const table={invoice:'invoices',quote:'quotes',order:'orders',purchase:'purchases'}[kind];
     try{
         const db=await createClient();

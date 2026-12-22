@@ -23,6 +23,11 @@ for (const kind of ['customers', 'suppliers']) {
         const page = await loadModule(`app/(dashboard)/${kind}/[id]/edit/page.tsx`, {
             '@/utils/supabase/server': { createClient: async () => db },
             '@/utils/master-term-options': options,
+            '@/utils/auth': { getCurrentCompanyId: async () => 'own' },
+            '@/app/actions/suppliers': { updateSupplier: async (_id,form) => {
+                calls.push({operation:'update',payload:Object.fromEntries(['company_name','payment_terms'].map(k=>[k,form.get(k)||null]))});
+                return {id};
+            } },
             '@/app/components/delete-master-button': { default: DeleteMarker },
             '@/app/components/save-form': { default: SaveMarker },
             '@/app/actions/customer-edit': { updateCustomerDetails: async (_id,_version,form) => {
@@ -43,9 +48,8 @@ for (const kind of ['customers', 'suppliers']) {
             assert.equal(new Set(values).size, values.length);
             form.set(select.props.name, select.props.defaultValue);
         }
-        const updateForm = nodes(tree, node => node.type === (kind==='customers'?SaveMarker:'form') && nodes(node, child => child.type === 'input' && child.props.name === 'company_name').length)[0];
-        if(kind==='customers')assert.equal((await updateForm.props.action(form)).id,id);
-        else await assert.rejects(updateForm.props.action(form), /redirect:.*success=1/);
+        const updateForm = nodes(tree, node => node.type === SaveMarker && nodes(node, child => child.type === 'input' && child.props.name === 'company_name').length)[0];
+        assert.equal((await updateForm.props.action(form)).id,id);
         assert.equal(calls[0].payload.payment_terms, value || null);
         if (kind === 'customers') assert.equal(calls[0].payload.closing_day, record.closing_day || null);
 

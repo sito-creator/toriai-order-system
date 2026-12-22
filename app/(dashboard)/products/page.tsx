@@ -26,7 +26,7 @@ export default async function ProductsPage() {
                         action={importProductsCsv} 
                         label="CSV取込" 
                         sampleCsvName="product_sample.csv"
-                        sampleCsvData="商品コード,商品名,標準単価,仕入単価,単位,カテゴリ,有効\nPROD-001,サンプル商品A,10000,5000,個,ソフトウェア,TRUE\nPROD-002,導入支援サービス,50000,0,式,サービス,TRUE"
+                        sampleCsvData={"商品コード,商品名,標準単価,仕入単価,単位,カテゴリ,有効\nPROD-001,サンプル商品A,10000,5000,個,ソフトウェア,TRUE\nPROD-002,導入支援サービス,50000,0,式,サービス,TRUE"}
                     />
                     <Link href="/products/new" className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-indigo-200">
                         <Plus size={18} />

@@ -2,7 +2,7 @@
 import {createClient} from '@/utils/supabase/server';
 import {getCurrentCompanyId} from '@/utils/auth';
 import {revalidatePath} from 'next/cache';
-export async function createSupplier(form:FormData):Promise<{id?:string;error?:string}> {
+async function saveSupplier(form:FormData,id?:string):Promise<{id?:string;error?:string}> {
     try {
         const companyId=await getCurrentCompanyId();
         const company_name=String(form.get('company_name') || '').trim();
@@ -11,12 +11,17 @@ export async function createSupplier(form:FormData):Promise<{id?:string;error?:s
         if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return {error:'メールアドレスをご確認ください。'};
         const fields=Object.fromEntries(['department','contact_name','phone','payment_terms'].map(key=>[key,String(form.get(key)||'').trim()||null]));
         const supabase=await createClient();
-        const {data,error}=await supabase.from('suppliers').insert({...fields,company_id:companyId,company_name,email:email||null}).select('id').maybeSingle();
+        const payload={...fields,company_name,email:email||null};
+        const query=id ? supabase.from('suppliers').update(payload).eq('id',id).eq('company_id',companyId)
+            : supabase.from('suppliers').insert({...payload,company_id:companyId});
+        const {data,error}=await query.select('id').maybeSingle();
         if(error || !data?.id){console.error('Supplier save failed',{code:error?.code});return {error:'仕入先を保存できませんでした。入力内容は保持されています。'};}
-        revalidatePath('/suppliers');revalidatePath('/purchases/new');revalidatePath('/supplier-products/new');
+        for(const path of ['/suppliers','/purchases/new','/supplier-products/new',...(id?[`/suppliers/${id}/edit`]:[])])revalidatePath(path);
         return {id:data.id};
     }catch{return {error:'ログイン状態と入力内容をご確認ください。仕入先は保存できませんでした。'};}
 }
+export async function createSupplier(form:FormData){return saveSupplier(form);}
+export async function updateSupplier(id:string,form:FormData){return saveSupplier(form,id);}
 async function saveSupplierProduct(form:FormData,id?:string):Promise<{id?:string;error?:string}> {
     try {
         const companyId=await getCurrentCompanyId();

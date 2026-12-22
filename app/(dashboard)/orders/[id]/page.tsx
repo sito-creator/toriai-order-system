@@ -132,6 +132,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                         <span className="text-xs font-bold uppercase tracking-wider">取引先</span>
                     </div>
                     <p className="font-bold text-slate-900 text-lg">{(order.customers as any)?.company_name || '未紐付け'}</p>
+                    <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap [overflow-wrap:anywhere]">部門: {order.department || '未設定'}</p>
                     {(order.customers as any)?.contact_name && (
                         <p className="text-sm text-slate-500 mt-1">担当: {(order.customers as any).contact_name}</p>
                     )}

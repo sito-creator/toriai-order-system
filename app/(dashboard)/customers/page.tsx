@@ -29,7 +29,7 @@ export default async function CustomersPage() {
                         action={importCustomersCsv} 
                         label="CSV取込" 
                         sampleCsvName="customer_sample.csv"
-                        sampleCsvData="会社名,部署名,担当者名,メールアドレス,電話番号,締日,支払条件\n株式会社サンプル,システム部,サンプル太郎,test@example.com,03-1234-5678,月末,翌月末払い"
+                        sampleCsvData={"会社名,部署名,担当者名,メールアドレス,電話番号,締日,支払条件\n株式会社サンプル,システム部,サンプル太郎,test@example.com,03-1234-5678,月末,翌月末払い"}
                     />
                     <Link href="/customers/new" className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-indigo-200">
                         <Plus size={18} />
