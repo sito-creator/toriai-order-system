@@ -12,7 +12,7 @@ for(const target of ['//other.invalid','/\\other.invalid','https://other.invalid
 }
 assert.equal(authRedirectTarget(origin,'/orders?view=open#row').href,origin+'/orders?view=open#row');
 for(const file of ['app/auth/callback/route.ts','app/auth/confirm/route.ts']) {
- const m=await loadModule(file,{...next,'@/utils/supabase/server':{createClient:async()=>({auth:{exchangeCodeForSession:async()=>({error:null}),verifyOtp:async()=>({error:null})}})}});
+ const m=await loadModule(file,{...next,'@/utils/auth-redirect':{authRedirectTarget},'@/utils/supabase/server':{createClient:async()=>({auth:{exchangeCodeForSession:async()=>({error:null}),verifyOtp:async()=>({error:null})}})}});
  const url=origin+'/auth?code=fake&token_hash=fake&type=email&next='+encodeURIComponent('/\\other.invalid');
  assert.equal((await m.GET({url})).headers.get('location'),origin+'/dashboard');
 }
