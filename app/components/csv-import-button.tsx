@@ -8,7 +8,7 @@ export default function CsvImportButton({
   sampleCsvData,
   sampleCsvName = "sample.csv"
 }: { 
-  action: (formData: FormData) => Promise<any>, 
+  action: (formData: FormData) => Promise<{ count: number; error?: string }>,
   label?: string,
   sampleCsvData?: string,
   sampleCsvName?: string
@@ -48,9 +48,13 @@ export default function CsvImportButton({
                 setIsUploading(true);
                 try {
                     const res = await action(formData);
+                    if (res?.error) {
+                        alert(`エラーが発生しました:\n${res.error}`);
+                        return;
+                    }
                     alert(`取り込みが完了しました！（${res.count}件登録）`);
-                } catch (err: any) {
-                    alert(`エラーが発生しました:\n${err.message}`);
+                } catch (err: unknown) {
+                    alert(`エラーが発生しました:\n${err instanceof Error ? err.message : 'CSVを取り込めませんでした。再度お試しください。'}`);
                 } finally {
                     setIsUploading(false);
                     if (fileInputRef.current) {
