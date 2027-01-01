@@ -26,12 +26,15 @@ export default function JournalTable({ entries, csvFormat }: { entries: JournalE
         return matchSearch && matchAccount;
     });
 
-    const sortedEntries = [...filteredEntries].sort((a, b) => {
+    const [datedOnly, setDatedOnly] = useState(false);
+    const undated = filteredEntries.filter(entry => !entry.date);
+    const excludedAmount = undated.reduce((sum, entry) => sum + entry.amount, 0);
+    const sortedEntries = filteredEntries.filter(entry => !datedOnly || entry.date).sort((a, b) => {
         const cmp = sortField === 'date' ? (a.date || '').localeCompare(b.date || '') : (a.amount || 0) - (b.amount || 0);
         return sortAsc ? cmp : -cmp;
     });
 
-    const totalAmount = filteredEntries.reduce((sum, e) => sum + (e.amount || 0), 0);
+    const totalAmount = sortedEntries.reduce((sum, e) => sum + (e.amount || 0), 0);
 
     const [exportError,setExportError]=useState('');
     const exportCSV = () => {
@@ -42,7 +45,7 @@ export default function JournalTable({ entries, csvFormat }: { entries: JournalE
             const url=URL.createObjectURL(blob);
             const link=document.createElement('a');
             link.href=url;
-            link.download=`仕訳元帳_${new Date().toISOString().split('T')[0]}.csv`;
+            link.download=`仕訳元帳_${datedOnly && undated.length ? '日付ありのみ_' : ''}${new Date().toISOString().split('T')[0]}.csv`;
             document.body.appendChild(link);link.click();link.remove();
             setTimeout(()=>URL.revokeObjectURL(url),1000);
         } catch(error) {setExportError(error instanceof Error?error.message:'CSVを作成できませんでした。');}
@@ -55,6 +58,15 @@ export default function JournalTable({ entries, csvFormat }: { entries: JournalE
 
     return (
         <div className="space-y-4">
+            {undated.length > 0 && (
+                <label className="flex items-center gap-2 rounded-xl bg-amber-50 p-4 text-amber-900">
+                    <input type="checkbox" checked={datedOnly} onChange={event => {
+                        setDatedOnly(event.target.checked);
+                        setExportError('');
+                    }} />
+                    日付が未記録の{undated.length}件（合計¥{excludedAmount.toLocaleString()}）を一覧とCSVから除外する
+                </label>
+            )}
             {exportError && <p role="alert" className="p-4 bg-rose-50 text-rose-700 rounded-xl">{exportError}</p>}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 flex-1 w-full sm:w-auto">
@@ -76,8 +88,8 @@ export default function JournalTable({ entries, csvFormat }: { entries: JournalE
                     {csvFormat?.columns && csvFormat.columns.length > 0 && (
                         <span className="text-xs text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full font-bold">カスタムフォーマット</span>
                     )}
-                    <button onClick={exportCSV} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all shadow-sm shadow-indigo-200 hover:-translate-y-0.5">
-                        <Download size={16} /> CSV出力
+                    <button onClick={exportCSV} disabled={!sortedEntries.length || (!datedOnly && undated.length > 0)} className="disabled:opacity-50 flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all shadow-sm shadow-indigo-200 hover:-translate-y-0.5">
+                        <Download size={16} /> {datedOnly && undated.length ? 'CSV出力（日付ありのみ）' : 'CSV出力'}
                     </button>
                 </div>
             </div>

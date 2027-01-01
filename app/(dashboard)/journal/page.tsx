@@ -93,7 +93,7 @@ export default async function JournalPage() {
                 )}
             </div>
 
-            {journalEntries.some(entry => !entry.date) && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-800">入金日が未記録の仕訳があります。過去の日付は推測せず、確認できるまでCSV出力を保留してください。</p>}
+            {journalEntries.some(entry => entry.source_type === '入金' && !entry.date) && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-800">入金日が未記録の仕訳があります。未記録の仕訳を除外すると、日付がある分だけCSV出力できます。</p>}
             <JournalTable entries={journalEntries} csvFormat={csvFormat} />
         </div>
     );
