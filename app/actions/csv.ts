@@ -37,7 +37,10 @@ export async function importProductsCsv(formData: FormData) {
     const dataToInsert = productCsvRows(decodeProductCsv(await file.arrayBuffer()), companyId);
     const supabase = await createClient();
     const {data,error} = await supabase.from('products').insert(dataToInsert).select('id');
-    if(error)throw new Error(error.code==='23505'?'商品コードが既に登録されています。CSVと商品一覧をご確認ください。':'商品CSVを保存できませんでした。入力内容と権限をご確認ください。');
+    // Return an expected validation failure so production Server Actions do not
+    // redact the user-facing explanation as an unexpected server exception.
+    if(error?.code==='23505')return {success:false,count:0,error:'同じ会社内で商品コードが既に登録されています。CSVと商品一覧をご確認ください。'};
+    if(error)throw new Error('商品CSVを保存できませんでした。入力内容と権限をご確認ください。');
     if(!data || data.length!==dataToInsert.length)throw new Error('商品CSVの登録件数を確認できませんでした。再取込前に商品一覧をご確認ください。');
     revalidatePath('/products');revalidatePath('/pos');revalidatePath('/orders/new');
     return {success:true,count:data.length};
