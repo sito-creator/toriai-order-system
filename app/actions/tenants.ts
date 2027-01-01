@@ -23,7 +23,7 @@ async function getAdminContext() {
     // 自分の会社の franchise_id を取得
     const { data: company } = await supabase
         .from('companies')
-        .select('id, franchise_id, franchise_role')
+        .select('id, franchise_id, franchise_role, company_type')
         .eq('id', profile.company_id)
         .single();
 
@@ -33,6 +33,7 @@ async function getAdminContext() {
         companyId: profile.company_id,
         franchiseId: company?.franchise_id || null,
         franchiseRole: company?.franchise_role || null,
+        companyType: company?.company_type || null,
         role: profile.role,
         isSystemAdmin: profile.is_system_admin || false,
         isFranchiseAdmin: profile.is_franchise_admin || false,
@@ -59,7 +60,7 @@ export async function getTenants() {
         _debug.push(`myCompanyId=${ctx.companyId}`);
 
         // フル項目でクエリ（新カラム含む）
-        let { data: companies, error: err1 } = await adminSupabase
+        const { data: initialCompanies, error: err1 } = await adminSupabase
             .from('companies')
             .select(`
                 id, name, is_active, created_at, franchise_id, franchise_role, invite_code, staff_invite_code, company_type, parent_company_id,
@@ -67,6 +68,7 @@ export async function getTenants() {
             `)
             .order('created_at', { ascending: true });
 
+        let companies = initialCompanies;
         _debug.push(`q1: count=${companies?.length ?? 'null'}, err=${err1?.message ?? 'none'}`);
 
         // 新カラム(company_type/parent_company_id)がない場合にフォールバック
@@ -105,7 +107,7 @@ export async function getTenants() {
         }
 
         // 自社（MoMoの会社）は一覧から除外
-        const filtered = (companies || []).filter((c: any) => c.id !== ctx.companyId);
+        const filtered = (companies || []).filter(c => c.id !== ctx.companyId);
         _debug.push(`total=${(companies || []).length}, afterFilter=${filtered.length}`);
 
         return {
@@ -123,7 +125,7 @@ export async function getTenants() {
         const adminSupabase = createAdminClient();
 
         // 方法1: parent_company_id が自社のお客様を取得
-        const { data: customers, error: err1 } = await adminSupabase
+        const { data: customers } = await adminSupabase
             .from('companies')
             .select(`
                 id, name, is_active, created_at, franchise_id, franchise_role, invite_code, staff_invite_code, company_type, parent_company_id,
@@ -133,8 +135,8 @@ export async function getTenants() {
             .order('created_at', { ascending: true });
 
         // 方法2: 同じfranchise_idの会社も取得（フォールバック）
-        let allTenants = customers || [];
-        if (ctx.franchiseId) {
+        const allTenants = customers || [];
+        if (ctx.isFranchiseAdmin && ctx.companyType === 'tenant' && ctx.franchiseId) {
             const { data: fcMembers } = await adminSupabase
                 .from('companies')
                 .select(`
@@ -164,7 +166,7 @@ export async function getTenants() {
     const { data } = await supabase
         .from('companies')
         .select(`
-            id, name, is_active, created_at, franchise_id, franchise_role, invite_code, staff_invite_code, company_type, parent_company_id,
+            id, name, is_active, created_at, franchise_id, franchise_role, company_type, parent_company_id,
             profiles ( id, display_name, email, role )
         `)
         .eq('id', ctx.companyId)
@@ -172,7 +174,7 @@ export async function getTenants() {
 
     return {
         level: 'normal' as const,
-        tenants: data ? [data] : [],
+        tenants: data ? [{...data, invite_code:null, staff_invite_code:null}] : [],
         franchiseId: ctx.franchiseId,
         isFC: !!ctx.franchiseId,
     };
@@ -294,17 +296,22 @@ export async function getTenantDetail(tenantId: string) {
         throw new Error('この操作の権限がありません');
     }
 
+    const { data: allowed, error: scopeError } = await ctx.supabase
+        .rpc('security_can_view_company', { p_company: tenantId });
+    if (scopeError || allowed !== true) throw new Error('この会社を管理する権限がありません');
+
     // Service Role Key を使用してRLSをバイパス
     const { createAdminClient } = await import('@/utils/supabase/admin');
     const adminSupabase = createAdminClient();
 
     // 新カラム含むクエリ
-    let { data: tenant, error: tErr } = await adminSupabase
+    const { data: initialTenant, error: tErr } = await adminSupabase
         .from('companies')
         .select('id, name, franchise_id, franchise_role, is_active, created_at, invite_code, staff_invite_code, company_type, parent_company_id')
         .eq('id', tenantId)
         .single();
 
+    let tenant = initialTenant;
     // 新カラムが存在しない場合のフォールバック
     if (tErr) {
         const { data: t2 } = await adminSupabase
@@ -365,6 +372,10 @@ export async function createCustomerCompany(formData: {
 
     if (!formData.parentCompanyId) {
         throw new Error('紐づくFC先を選択してください');
+    }
+
+    if (!ctx.isSystemAdmin && formData.parentCompanyId !== ctx.companyId) {
+        throw new Error('自社以外のFC先には追加できません');
     }
 
     const { createAdminClient } = await import('@/utils/supabase/admin');

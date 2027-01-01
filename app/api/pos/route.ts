@@ -58,7 +58,7 @@ export async function POST(request: Request) {
         const received = method === 'card' ? totals.total : body.received;
         if (!totals.total || !Number.isSafeInteger(received) || received < totals.total || received > 99999999) throw new Error('預かり金額を確認してください。');
         const [{ data: company }, { data: settings }] = await Promise.all([
-            db.from('companies').select('*').eq('id', profile.company_id).single(),
+            db.from('companies').select('id,name,address,registration_number').eq('id', profile.company_id).single(),
             db.from('company_settings').select('*').eq('company_id', profile.company_id).maybeSingle(),
         ]);
         if (!company?.name) throw new Error('発行事業者の会社情報を確認してください。');

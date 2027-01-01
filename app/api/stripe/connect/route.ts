@@ -16,10 +16,14 @@ export async function GET(request: NextRequest) {
 
     const { data: profile } = await supabase
         .from('profiles')
-        .select('company_id, companies(name)')
+        .select('company_id, role, companies(name)')
         .eq('id', user.id)
         .single();
     if (!profile?.company_id) return NextResponse.json({ error: '会社情報を取得できません。' }, { status: 403 });
+    if (!['owner','admin'].includes(profile.role)) return NextResponse.json({ error: '管理権限が必要です。' }, { status: 403 });
+
+    const { data: access, error: accessError } = await supabase.rpc('my_tenant_access');
+    if (accessError || access !== 'active') return NextResponse.json({ error: '契約状態により変更できません。' }, { status: 403 });
 
     const state = randomUUID();
     const redirectUri = `${appOrigin(request)}/api/stripe/connect/callback`;
@@ -36,7 +40,7 @@ export async function GET(request: NextRequest) {
     authorizeUrl.searchParams.set('stripe_user[currency]', 'jpy');
 
     const response = NextResponse.redirect(authorizeUrl);
-    response.cookies.set('stripe_connect_state', state, {
+    response.cookies.set('stripe_connect_state', JSON.stringify({ state, userId: user.id, companyId: profile.company_id }), {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
@@ -54,8 +58,12 @@ export async function DELETE() {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 });
-    const { data: profile } = await supabase.from('profiles').select('company_id').eq('id', user.id).single();
+    const { data: profile } = await supabase.from('profiles').select('company_id,role').eq('id', user.id).single();
     if (!profile?.company_id) return NextResponse.json({ error: '会社情報を取得できません。' }, { status: 403 });
+    if (!['owner','admin'].includes(profile.role)) return NextResponse.json({ error: '管理権限が必要です。' }, { status: 403 });
+
+    const { data: access, error: accessError } = await supabase.rpc('my_tenant_access');
+    if (accessError || access !== 'active') return NextResponse.json({ error: '契約状態により変更できません。' }, { status: 403 });
 
     const { data: integration } = await supabase
         .from('company_payment_integrations')
@@ -78,9 +86,10 @@ export async function DELETE() {
         return NextResponse.json({ error: error.error_description || 'Stripe連携を解除できませんでした。' }, { status: 502 });
     }
 
-    await supabase
+    const { error: saveError } = await supabase
         .from('company_payment_integrations')
         .update({ status: 'disconnected', updated_at: new Date().toISOString() })
-        .eq('id', integration.id);
+        .eq('id', integration.id).eq('company_id', profile.company_id).select('id').single();
+    if (saveError) return NextResponse.json({ error: '連携状態を保存できませんでした。設定を再読み込みしてください。' }, { status: 500 });
     return NextResponse.json({ success: true });
 }

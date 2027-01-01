@@ -19,24 +19,7 @@ export default function InvitePage() {
 
         const fetchCompany = async () => {
             try {
-                const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-                const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-                if (!supabaseUrl || !supabaseKey) {
-                    setError(true);
-                    setLoading(false);
-                    return;
-                }
-
-                const url = `${supabaseUrl}/rest/v1/companies?invite_code=eq.${encodeURIComponent(code)}&select=id,name,company_type&limit=1`;
-
-                const res = await fetch(url, {
-                    headers: {
-                        'apikey': supabaseKey,
-                        'Authorization': `Bearer ${supabaseKey}`,
-                        'Accept': 'application/json',
-                    },
-                });
+                const res = await fetch(`/api/invite/${encodeURIComponent(code)}?kind=customer`, { cache: 'no-store' });
 
                 if (!res.ok) {
                     setError(true);
@@ -46,10 +29,10 @@ export default function InvitePage() {
 
                 const data = await res.json();
 
-                if (!data || data.length === 0) {
+                if (!data?.id || !data?.name) {
                     setError(true);
                 } else {
-                    setCompany({ id: data[0].id, name: data[0].name, companyType: data[0].company_type || 'tenant' });
+                    setCompany({ id: data.id, name: data.name, companyType: data.company_type || 'tenant' });
                 }
             } catch {
                 setError(true);

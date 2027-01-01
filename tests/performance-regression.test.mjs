@@ -23,8 +23,11 @@ assert.equal(rendered.props.orders.length,1);assert.equal(rendered.props.orders[
 // Settings aggregation uses one authenticated company, no caller-supplied company id.
 let authenticated=true;const scope=[];const details=[];let finish;
 const detailBarrier=new Promise(r=>{finish=r;});
-const settingsDb={auth:{getUser:async()=>({data:{user:authenticated?{id:'user'}:null}})},from(table){let columns='';const q={select(s){columns=s;return q;},eq(key,value){scope.push([table,key,value]);return q;},neq(){return q;},order(){return q;},single(){return q;},then(resolve,reject){
-    if(columns.includes('companies (*)'))return Promise.resolve({data:{company_id:'own',role:'owner',companies:{id:'own'}}}).then(resolve,reject);
+const settingsDb={auth:{getUser:async()=>({data:{user:authenticated?{id:'user'}:null}})},rpc(name,args){
+    assert.equal(name,'security_get_invite_codes');assert.equal(args.p_company,'own');details.push(name);if(details.length===6)finish();
+    return detailBarrier.then(()=>({data:{staffInviteCode:'demo'},error:null}));
+},from(table){let columns='';const q={select(s){columns=s;return q;},eq(key,value){scope.push([table,key,value]);return q;},neq(){return q;},order(){return q;},single(){return q;},then(resolve,reject){
+    if(table==='profiles'&&columns.includes('companies (')){assert.equal(columns.includes('*')||columns.includes('invite_code'),false);return Promise.resolve({data:{company_id:'own',role:'owner',companies:{id:'own'}}}).then(resolve,reject);}
     details.push(table);if(details.length===6)finish();
     return detailBarrier.then(()=>({data:table==='companies'?{staff_invite_code:'demo'}:table==='company_settings'?{theme_color:'#4f46e5'}:[],error:null})).then(resolve,reject);
 }};return q;}};

@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
         account?: string;
         type?: string;
         created?: number;
-        data?: { object?: { id?: string; payment_status?: string; metadata?: { invoice_id?: string; pos_sale_id?: string } } };
+        data?: { object?: { id?: string; mode?: string; payment_status?: string; amount_total?: number; currency?: string; metadata?: { invoice_id?: string; pos_sale_id?: string } } };
     };
     if (!['checkout.session.completed','checkout.session.expired'].includes(event.type || '')) return NextResponse.json({ received: true });
 
@@ -62,15 +62,25 @@ export async function POST(request: NextRequest) {
     if (event.type !== 'checkout.session.completed') return NextResponse.json({received:true});
     const invoiceId = session?.metadata?.invoice_id;
     if (!session?.id || !invoiceId) return NextResponse.json({ received: true });
-
-    const supabase = createAdminClient();
-    const paidAt = new Date().toISOString();
-    await supabase
-        .from('invoice_payment_links')
-        .update({ status: 'paid', paid_at: paidAt, updated_at: paidAt })
-        .eq('provider_payment_id', session.id)
-        .eq('provider_account_id', event.account || '');
-    await supabase.from('invoices').update({ status: '入金済' }).eq('id', invoiceId);
-
-    return NextResponse.json({ received: true });
+    if (session.payment_status !== 'paid') return NextResponse.json({ received: true });
+    if (session.mode !== 'payment' || !event.account || !Number.isSafeInteger(session.amount_total)
+        || (session.amount_total ?? 0) <= 0 || session.currency !== 'jpy'
+        || !Number.isSafeInteger(event.created) || (event.created ?? 0) <= 0
+        || event.created! > Math.floor(Date.now()/1000)+300) {
+        return NextResponse.json({ error: '決済通知の内容を確認できません。' }, { status: 400 });
+    }
+    try {
+        const { data, error } = await createAdminClient().rpc('security_apply_invoice_payment', {
+            p_session: session.id, p_account: event.account, p_invoice: invoiceId,
+            p_amount: session.amount_total, p_currency: session.currency,
+            p_paid_at: new Date(event.created! * 1000).toISOString(),
+        });
+        if (error || !['applied','already_applied'].includes(data)) {
+            const status = error?.code === 'P0002' ? 503 : error?.code === '22023' ? 400 : error?.code === '23505' ? 409 : 500;
+            return NextResponse.json({ error: '入金反映を確認できません。再試行または管理者による確認が必要です。' }, { status });
+        }
+        return NextResponse.json({ received: true });
+    } catch {
+        return NextResponse.json({ error: '入金反映を再試行してください。' }, { status: 500 });
+    }
 }
