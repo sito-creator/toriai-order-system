@@ -1,21 +1,30 @@
 'use client';
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSyncExternalStore, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { addProduct } from '@/app/actions/products';
 
-export default function ProductForm({children, saveProductAction = addProduct}: {
+const subscribeReady = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
+export default function ProductForm({children, saveProductAction = addProduct, expectedProduct}: {
     children: ReactNode;
     saveProductAction?: typeof addProduct;
+    expectedProduct?: string;
 }) {
     const [error, setError] = useState('');
     const [pending, setPending] = useState(false);
     const submitting = useRef(false);
+    // RSC refreshes may change server props while uncontrolled inputs stay dirty.
+    // Keep the comparison baseline from when this editor was first opened.
+    const [initialExpected] = useState(expectedProduct);
+    const ready = useSyncExternalStore(subscribeReady, clientReady, serverReady);
     const router = useRouter();
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (submitting.current) return;
+        if (!ready || submitting.current) return;
         const form = new FormData(event.currentTarget);
         submitting.current = true;
         setError('');
@@ -40,9 +49,11 @@ export default function ProductForm({children, saveProductAction = addProduct}: 
         }
     }
 
-    return <form onSubmit={submit} className="p-6 space-y-6" aria-busy={pending}>
+    return <form method="post" onSubmit={submit} className="p-6 space-y-6" aria-busy={pending}>
+        {initialExpected !== undefined && <input type="hidden" name="expected_product" value={initialExpected} />}
         {error && <p role="alert" className="rounded-lg bg-rose-50 border border-rose-200 p-4 text-rose-700">{error}</p>}
         {pending && <p role="status" className="text-indigo-700 font-semibold">商品を保存しています…</p>}
-        <fieldset disabled={pending} className="space-y-6 disabled:opacity-60">{children}</fieldset>
+        {!ready && <p role="status" className="text-slate-500">入力フォームを準備しています…</p>}
+        <fieldset disabled={!ready || pending} className="space-y-6 disabled:opacity-60">{children}</fieldset>
     </form>;
 }

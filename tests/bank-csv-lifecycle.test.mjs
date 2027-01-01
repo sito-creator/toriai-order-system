@@ -56,7 +56,7 @@ test('successful reconciliation does not show stale selection errors after unpai
     await f.h.flush();
     const tree=f.render(); assert.ok(text(tree).includes('消込処理完了'));
     assert.ok(text(tree).includes('成功: 1件')); assert.equal(nodes(tree,n=>n.props.role==='alert').length,0);
-    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[[{invoiceId:'qa',amount:1650}]]);
+    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[[{invoiceId:'qa',amount:1650,date:'2026-12-09'}]]);
 });
 
 test('late bank reads after close/reopen cannot overwrite a newer file',async()=>{

@@ -105,6 +105,10 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
                             <label className="text-sm font-bold text-slate-700">希望納品日</label>
                             <input name="delivery_date" type="date" defaultValue={order.delivery_date || ''} className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg py-2.5 px-3 outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 transition-all font-bold cursor-pointer" />
                         </div>
+                        <label className="block space-y-2">
+                            <span className="text-sm font-bold text-slate-700">部門</span>
+                            <input name="department" type="text" defaultValue={order.department ?? ''} placeholder="例: 営業部" className="w-full rounded-lg border border-slate-200 px-3 py-2.5" />
+                        </label>
                     </div>
                 </div>
 

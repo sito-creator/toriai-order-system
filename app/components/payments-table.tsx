@@ -1,5 +1,6 @@
 'use client';
-import {isInvoiceOverdue} from '@/utils/business-date';
+import {invoiceDisplayStatus, isInvoiceOverdue, japanDate} from '@/utils/business-date';
+import { useState, useTransition } from 'react';
 
 import Link from 'next/link';
 import { Banknote, FileText, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -14,7 +15,30 @@ type PaymentInvoiceRow = {
     due_date: string | null;
     issue_date: string | null;
     customer_name: string | null;
+    payment_date?: string | null;
 };
+
+function PaymentSaveForm({ invoiceId, action, cancel = false }: { invoiceId: string; action: (form: FormData) => Promise<void>; cancel?: boolean }) {
+    const [date, setDate] = useState(() => japanDate());
+    const [error, setError] = useState('');
+    const [pending, startTransition] = useTransition();
+    return <form className="space-y-2" action={form => {
+        startTransition(async () => {
+            setError('');
+            try { await action(form); }
+            catch (e) { setError(e instanceof Error ? e.message : '保存できませんでした。再度お試しください。'); }
+        });
+    }}>
+        <input type="hidden" name="invoice_id" value={invoiceId} />
+        {!cancel && <label className="flex items-center justify-center gap-2 text-xs text-slate-600">入金日
+            <input aria-label="入金日" name="payment_date" type="date" required disabled={pending} value={date} onChange={e => setDate(e.target.value)} className="rounded border border-slate-200 px-2 py-1.5" />
+        </label>}
+        <button type="submit" disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">
+            {!cancel && <Banknote size={14} />}{pending ? '保存中…' : cancel ? '取消' : '入金消込'}
+        </button>
+        {error && <p role="alert" className="max-w-xs whitespace-normal text-left text-xs text-rose-700">{error}</p>}
+    </form>;
+}
 
 function getStatusConfig(status: string) {
     switch (status) {
@@ -63,7 +87,8 @@ export function UnpaidTable({
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {invoices.length > 0 ? invoices.map(invoice => {
-                                const overdue = isInvoiceOverdue(invoice.due_date);
+                                const overdue = invoiceDisplayStatus(invoice)==='期日超過';
+                                const dateOverdue = isInvoiceOverdue(invoice.due_date);
                                 const sc = getStatusConfig(overdue ? '期日超過' : (invoice.status || ''));
                                 return (
                                     <tr key={invoice.id} className={`hover:bg-slate-50/80 transition-colors ${overdue ? 'bg-rose-50/30' : ''} ${selectedIds.has(invoice.id) ? 'bg-indigo-50/50' : ''}`}>
@@ -89,15 +114,10 @@ export function UnpaidTable({
                                         <td className="py-4 px-6 text-right font-bold text-slate-900 text-base">¥{(invoice.total_amount || 0).toLocaleString()}</td>
                                         <td className={`py-4 px-6 font-medium ${overdue ? 'text-rose-600 font-bold' : 'text-slate-700'}`}>
                                             {invoice.due_date || '未定'}
-                                            {overdue && <span className="ml-2 text-[10px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-bold">超過</span>}
+                                            {overdue && <span className="ml-2 text-[10px] bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded font-bold">{dateOverdue ? '超過' : '手動指定'}</span>}
                                         </td>
                                         <td className="py-4 px-6 text-center">
-                                            <form action={markAsPaidAction}>
-                                                <input type="hidden" name="invoice_id" value={invoice.id} />
-                                                <button type="submit" className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-all hover:-translate-y-0.5 shadow-sm">
-                                                    <Banknote size={14} /> 入金消込
-                                                </button>
-                                            </form>
+                                            <PaymentSaveForm invoiceId={invoice.id} action={markAsPaidAction} />
                                         </td>
                                     </tr>
                                 );
@@ -146,7 +166,7 @@ export function PaidTable({
                                 <th className="font-medium py-3.5 px-6">請求書番号</th>
                                 <th className="font-medium py-3.5 px-6">取引先</th>
                                 <th className="font-medium py-3.5 px-6 text-right">請求金額</th>
-                                <th className="font-medium py-3.5 px-6">発行日</th>
+                                <th className="font-medium py-3.5 px-6">入金日</th>
                                 <th className="font-medium py-3.5 px-6 text-center">取消</th>
                             </tr>
                         </thead>
@@ -164,12 +184,9 @@ export function PaidTable({
                                     <td className="py-3 px-6"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-indigo-600 hover:text-indigo-800 hover:underline text-sm">{invoice.invoice_number || '未発番'}</Link></td>
                                     <td className="py-3 px-6 font-medium text-slate-900 text-sm">{invoice.customer_name || '-'}</td>
                                     <td className="py-3 px-6 text-right font-bold text-slate-700">¥{(invoice.total_amount || 0).toLocaleString()}</td>
-                                    <td className="py-3 px-6 text-slate-500 text-sm">{invoice.issue_date || '-'}</td>
+                                    <td className="py-3 px-6 text-slate-500 text-sm">{invoice.payment_date || '未記録'}</td>
                                     <td className="py-3 px-6 text-center">
-                                        <form action={markAsUnpaidAction}>
-                                            <input type="hidden" name="invoice_id" value={invoice.id} />
-                                            <button type="submit" className="text-xs font-bold text-slate-500 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 px-2.5 py-1.5 rounded-lg transition-colors">取消</button>
-                                        </form>
+                                        <PaymentSaveForm invoiceId={invoice.id} action={markAsUnpaidAction} cancel />
                                     </td>
                                 </tr>
                             )) : (

@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { Plus, Search } from 'lucide-react';
 import StatusFilter from '@/app/components/status-filter';
 import InvoicesTable from '@/app/components/invoices-table';
-import { isPostedInvoice } from '@/utils/accounting-status';
-import { isInvoiceOverdue } from '@/utils/business-date';
+import { invoiceDisplayStatus } from '@/utils/business-date';
 
 const INVOICE_STATUSES = [
     { label: '下書き', color: 'bg-slate-100 text-slate-700 border-slate-200' },
@@ -40,8 +39,7 @@ export default async function InvoicesPage({
         invoice_number: inv.invoice_number,
         // Derive overdue using the same JST date rule as the payments screen.
         // Do not change stored status, or include drafts and paid invoices.
-        status: isPostedInvoice(inv) && inv.status !== '入金済' && isInvoiceOverdue(inv.due_date, now)
-            ? '期日超過' : inv.status,
+        status: invoiceDisplayStatus(inv,now),
         total_amount: inv.total_amount,
         issue_date: inv.issue_date,
         due_date: inv.due_date,

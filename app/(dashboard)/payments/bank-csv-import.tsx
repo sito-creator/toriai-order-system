@@ -94,7 +94,7 @@ export default function BankCsvImport({ unpaidInvoices }: { unpaidInvoices: Invo
         startTransition(async () => {
             setError('');
             try {
-                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount})));
+                const result=await reconcileBankRows(matchRows.filter(row=>row.invoiceId).map(row=>({invoiceId:row.invoiceId,amount:row.amount,date:row.date})));
                 setResults(result);setStep('done');
             }catch(e){setError(e instanceof Error?e.message:'消込対象を確認できませんでした。');}
         });

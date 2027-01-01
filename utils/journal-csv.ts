@@ -10,6 +10,7 @@ function fieldValue(entry:JournalEntry,field:string,fixed:string):string {
     return '';
 }
 export function buildJournalCsv(entries:JournalEntry[],format?:CsvFormat):{bytes:Uint8Array;mime:string} {
+    if(entries.some(entry=>!entry.date))throw new Error('日付が未記録の仕訳があります。日付を確認してからCSVを出力してください。');
     const custom=!!format?.columns?.length;
     const rawDelimiter=format?.delimiter||',';
     const delimiter=rawDelimiter==='\\t'||rawDelimiter==='\t'?'\t':rawDelimiter;

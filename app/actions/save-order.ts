@@ -16,7 +16,7 @@ export async function saveOrder(id: string | null, form: FormData): Promise<{id?
         const supabase = await createClient();
         const {data, error} = await supabase.rpc('save_order_with_lines', {
             p_order_id: id,
-            p_header: {order_number:form.get('order_number'), customer_id:form.get('customer_id'), order_date:form.get('order_date'), delivery_date:form.get('delivery_date'), ...(form.has('notes') ? {notes: form.get('notes')} : {})},
+            p_header: {order_number:form.get('order_number'), customer_id:form.get('customer_id'), order_date:form.get('order_date'), delivery_date:form.get('delivery_date'), ...(form.has('notes') ? {notes: form.get('notes')} : {}), ...(form.has('department') ? {department: String(form.get('department') || '').trim()} : {})},
             p_lines: lines,
         });
         if (error || !data) {

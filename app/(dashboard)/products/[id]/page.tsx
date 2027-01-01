@@ -1,4 +1,5 @@
 import {productPrice} from '@/utils/product-price';
+import {productEditSnapshot} from '@/utils/product-edit-snapshot';
 import { createClient } from '@/utils/supabase/server';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -55,7 +56,7 @@ export default async function ProductDetailPage({ params, searchParams }: { para
 
             {query.error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-700">{query.error}</p>}
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <ProductForm saveProductAction={updateProduct.bind(null, id)}>
+                <ProductForm key={id} saveProductAction={updateProduct.bind(null, id)} expectedProduct={productEditSnapshot(product)}>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <label className="text-sm font-bold text-slate-700">商品コード</label>

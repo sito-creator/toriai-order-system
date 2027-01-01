@@ -168,6 +168,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     currentStatus={invoice.status || '下書き'}
                     statuses={INVOICE_STATUSES}
                     type="invoice"
+                    dueDate={invoice.due_date}
                 />
                 <PrintButton />
             </div>

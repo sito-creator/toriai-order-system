@@ -26,6 +26,7 @@ export function contactCsvRows(rows: string[][], companyId: string, kind: 'custo
     const payment = column(['支払条件', '支払', 'payment_terms']);
     return records.map(({ line, get }) => {
         if (!get(name)) throw new Error(`${line}行目の会社名を入力してください。`);
+        if (get(email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(get(email))) throw new Error(`${line}行目のメールアドレスをご確認ください。`);
         return {
             company_id: companyId, company_name: get(name), department: get(dept) || null,
             contact_name: get(contact) || null, email: get(email) || null, phone: get(phone) || null,

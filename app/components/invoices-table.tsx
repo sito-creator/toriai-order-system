@@ -79,6 +79,7 @@ export default function InvoicesTable({
                                                 currentStatus={invoice.status || '下書き'}
                                                 statuses={INVOICE_STATUSES}
                                                 type="invoice"
+                                                dueDate={invoice.due_date}
                                             />
                                         </td>
                                         <td className="py-4 px-6 text-right font-bold text-slate-900 text-base">
